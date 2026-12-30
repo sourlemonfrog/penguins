@@ -199,3 +199,13 @@
 @media (max-height: 660px) and (min-aspect-ratio: 1/1) {
   .modal .catcard .art { height: 140px; }
 }
+
+/* Four or more newcomers at once (every first round has six): the picture stands above its exercise, so all of them fit in one row */
+.feast .news.lots { flex-wrap: nowrap; justify-content: center; gap: calc(12px * var(--k)); max-width: 98%; overflow: visible; }
+.feast .news.lots .newbie { flex: 0 1 auto; flex-direction: column; gap: calc(2px * var(--k)); padding: calc(8px * var(--k)) clamp(4px, calc(14px * var(--k)), 14px); text-align: center; }
+.feast .news.lots .newbie svg { --s: max(64px, calc(112px * var(--k))); height: var(--s); margin-top: calc(var(--s) * -.36); } /* kittens fill the lower part of their picture; grown ears peep over the card */
+.feast .news.lots .newbie small { display: none; }
+.feast .news.lots .newbie .mx { font-size: max(14px, calc(24px * var(--k))); white-space: nowrap; }
+@media (max-aspect-ratio: 1/1) {
+  .feast .news.lots { display: grid; grid-template-columns: repeat(3, auto); row-gap: calc(26px * var(--k)); }
+}

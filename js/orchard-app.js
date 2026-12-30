@@ -973,7 +973,7 @@ window.OrchardScreens = function (kit) {
       '<h1>' + (news.length ? 'יש חברים חדשים!' : 'איזה קטיף' + (name ? ', ' + kit.esc(name) : '') + '!') + '</h1>' +
       '<div class="haul"><span class="chip">' + OA.fruit('orange') + '<b class="n">' + gained + '</b> תפוזים בסל</span>' +
         (s.solo ? '<span class="chip">' + OA.fruit('gold') + (s.solo === 1 ? 'תרגיל <b>אחד</b> לגמרי לבד' : '<b>' + s.solo + '</b> תרגילים לגמרי לבד') + '</span>' : '') + '</div>' +
-      (news.length ? '<div class="news' + (news.length > 5 ? ' many' : '') + '" style="--fit:' + (size.portrait ? 0.84 : clamp(3.7 / news.length, 0.55, 1)).toFixed(2) + '">' + news.map(function (n) {
+      (news.length ? '<div class="news' + (news.length > 3 ? ' lots' : '') + '" style="--fit:' + (size.portrait ? 0.84 : clamp(3.7 / news.length, 0.55, 1)).toFixed(2) + '">' + news.map(function (n) {
         var last = view(n.id).last;
         return '<div class="newbie">' + cat(n.id, n.stage, 'happy') + '<div><small>' + n.text + '</small>' + (last ? mx(last.a + ' + ' + last.b + ' = ' + last.sum) : '') + '</div></div>';
       }).join('') + '</div>' : '') +
