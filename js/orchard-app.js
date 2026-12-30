@@ -28,7 +28,8 @@ window.OrchardScreens = function (kit) {
     onesAgainCarry: '{x} ועוד {y} הם {s}. את ה־{u} כותבים למטה, ואת ה־1 למעלה.',
     extraWritten: 'כמעט! {x} ועוד {y} הם {s}, אז לא צריך 1 למעלה.',
     tens: 'כמעט! היחידות נכונות. מחברים שוב את העשרות.',
-    show: 'כותבים ביחד, לפי הספרות הבהירות.',
+    showTens: 'היחידות כבר במקום. עכשיו מחברים את העשרות: {t}.',
+    showTensOne: 'היחידות כבר במקום. בעשרות יש רק ספרה אחת, אז אין מה להוסיף לה.',
     place: 'מקום ל־1 קטן, מעל העשרות',
     cells: ['ספרת היחידות', 'ספרת העשרות']
   };
@@ -116,7 +117,7 @@ window.OrchardScreens = function (kit) {
       from: { dx: b.cx - to.x, dy: b.cy - to.y, scale: 1 / s, x: to.x, y: to.y }
     };
   }
-  // a plain 1, for the keyboard, for copying, and on the cards
+  // a plain 1, for the keyboard, for writing over, and on the cards
   var PLAIN = [[[-0.13, -0.17], [-0.05, -0.23], [0.03, -0.31], [0.035, -0.2], [0.03, 0], [0.03, 0.17], [0.03, 0.31]].map(function (p) {
     return { x: PLACE.x + 0.5 + p[0], y: PLACE.y + 0.52 + p[1], w: 0.09 };
   })];
@@ -213,7 +214,7 @@ window.OrchardScreens = function (kit) {
         '<button type="button" class="btn round-b ask" data-act="tale" aria-label="הסיפור של הפרדס"><span class="f">?</span></button>' +
         purse() + btn('חנות', 'gold', 'shop', 'data-act="shop" aria-label="חנות"') + '</div>' +
       '<div class="field ba-calm"></div>' +
-      (homes.length || shy.length ? '' : '<p class="lonely">כאן יגורו החתולים.<br>כל תרגיל שפותרים, חתול שיורד מהעץ!</p>') +
+      (homes.length || shy.length ? '' : '<p class="lonely">כאן יגורו החתולים.<br>עם כל תרגיל שפותרים, חתול יורד מהעץ!</p>') +
       '<div class="nest"' + (hidden.length ? '' : ' hidden') + '><div class="cap">' + many(hidden.length, 'עוד חתול אחד מסתתר בין העלים', 'עוד # חתולים מסתתרים בין העלים') + '</div><div class="row ba-calm">' +
         hidden.map(function (v) {
           return '<button type="button" data-act="card" data-id="' + v.id + '" aria-label="חתול מסתתר">' + tree(v.id, 'hidden') + '</button>';
@@ -330,13 +331,13 @@ window.OrchardScreens = function (kit) {
     var paradeLog = [];
 
     var q = null;
-    var mode = 'locked';  // locked | answer | needs (only the 1 is missing) | copy (over the pale digits) | wipe (a paw is at work)
+    var mode = 'locked';  // locked | answer | needs (only the 1 is missing) | wipe (a paw is at work)
     var typed = [];       // the child's digits, ones first
     var active = 0;       // the cell that takes the next digit
     var one = false;      // there is a 1 on top
     var picked = false;   // the 1 is selected
     var trace = [];       // what was written, in order: 0, 1 or 'one'
-    var pale = false;     // digits to write over are shown
+    var pale = false;     // after three misses: the 1 and the ones digit are shown faintly. Never the tens, those are the child's to solve
     var onesMissed = 0;
     var written = null;   // the strokes of the 1 that is on the page
     var refused = 0;      // marks in this exercise that could not be read as a 1
@@ -446,9 +447,9 @@ window.OrchardScreens = function (kit) {
 
     // ---- the page
     function draw() {
-      var open = mode === 'answer' || mode === 'copy';
+      var open = mode === 'answer';
       cells.forEach(function (c, i) {
-        var has = typed[i] != null, ghost = !has && pale && q;
+        var has = typed[i] != null, ghost = !has && pale && q && i === 0;
         c.className = 'res' + (open && i === active && !picked ? ' on' : '') + (has ? ' has' : '') + (ghost ? ' ghost' : '') + (mode === 'needs' || mode === 'done' ? ' good' : '');
         $('b', c).textContent = has ? typed[i] : ghost ? q.result[i] : '';
         c.setAttribute('aria-label', TEXT.cells[i] + (has ? ', ' + typed[i] : ', ריקה'));
@@ -477,7 +478,6 @@ window.OrchardScreens = function (kit) {
       draw();
       Snd.play('write');
       if (mode === 'needs') { mode = 'locked'; step(); }
-      else if (mode === 'copy') copied();
     }
     function dropOne(quiet) {
       if (!one) return;
@@ -489,7 +489,7 @@ window.OrchardScreens = function (kit) {
       draw();
       if (!quiet) Snd.play('tap');
     }
-    function mayWrite() { return mode === 'answer' || mode === 'needs' || mode === 'copy' || (mode === 'wipe' && keepOne); }
+    function mayWrite() { return mode === 'answer' || mode === 'needs' || (mode === 'wipe' && keepOne); }
 
     // ---- what the cat by the page says. It has its own spot, so nothing ever moves to make room
     function tell(text, cls) {
@@ -507,9 +507,15 @@ window.OrchardScreens = function (kit) {
     function fill(text, c) {
       return text.replace('{x}', c.x).replace('{y}', c.y).replace('{s}', c.sum).replace('{u}', c.sum % 10);
     }
+    // which digits to add in the tens, never what they come to
+    function tensText(r) {
+      var list = [q.carry ? 1 : 0, r.tens.x, r.tens.y].filter(Boolean);
+      return list.length > 1 ? TEXT.showTens.replace('{t}', list.join(' ועוד ')) : TEXT.showTensOne;
+    }
     function wrongText(r) {
       var t = r.slip;
-      if (r.show) return TEXT.show;
+      if (r.show && r.wrong[0] === 'tens' && !(t === 'extra' && one)) return tensText(r);
+      if (r.show && r.wrong[0] === 'ones') return fill(r.ones.sum >= 10 ? TEXT.onesAgainCarry : TEXT.onesAgain, r.ones);
       if (t === 'forgot') return fill(one ? TEXT.forgotWritten : TEXT.forgot, r.ones);
       if (t === 'extra') return one ? fill(TEXT.extraWritten, r.ones) : TEXT.tens;
       if (t === 'ones') return fill(onesMissed < 2 ? TEXT.ones : r.ones.sum >= 10 ? TEXT.onesAgainCarry : TEXT.onesAgain, r.ones);
@@ -615,11 +621,10 @@ window.OrchardScreens = function (kit) {
         await wipe(res.wrong);
         keepOne = true;
         pale = res.show;
-        mode = res.show ? 'copy' : 'answer';
+        mode = 'answer';
         picked = false;
         active = Math.max(0, firstEmpty());
         draw();
-        if (res.show) copied(); // a 1 may have been written while the paw was at work
         return;
       }
       if (res.status === 'needsOne') {
@@ -740,28 +745,21 @@ window.OrchardScreens = function (kit) {
     // ---- the keypad
     function press(k) {
       if (mode === 'needs') { if (k === 'erase') ink.cancel(); else again(); return; } // only the 1 is missing, and it is written, not typed
-      if (mode !== 'answer' && mode !== 'copy') return;
+      if (mode !== 'answer') return;
       if (k === 'ok') { checkKey(); return; }
       if (k === 'erase') { erase(); return; }
       picked = false;
-      if (mode === 'copy') {
-        if (firstEmpty() < 0) { shake(paleOne); return; }
-        if (Number(k) !== q.result[active]) { draw(); shake(cells[active]); return; }
-      }
       typed[active] = Number(k);
       forget(active);
       trace.push(active);
       pop(cells[active].firstChild);
       if (typed[active + 1] === null) active++;
-      else if (mode === 'copy' && firstEmpty() >= 0) active = firstEmpty();
       draw();
-      if (mode === 'copy') copied();
     }
     function again() { anim(note, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], 220); }
     function erase() {
       if (ink.cancel()) return; // what was only just drawn goes first
       if (picked) { dropOne(); return; }
-      if (mode === 'copy') return; // what is there was copied right
       var what = typed[active] != null ? active : trace[trace.length - 1];
       if (what === undefined) return;
       if (what === 'one') { dropOne(); return; }
@@ -773,17 +771,14 @@ window.OrchardScreens = function (kit) {
     function checkKey() {
       var read = ink.finish(); // a 1 that was only just written counts
       if (read === 'other' || read === 'misplaced') return; // first the message about it
-      if (mode !== 'answer' && mode !== 'copy') return; // copying was completed by that 1
+      if (mode !== 'answer') return;
       var e = firstEmpty();
       if (e >= 0) { active = e; picked = false; draw(); shake(cells[e]); return; }
-      if (mode === 'copy') { shake(paleOne); return; }
       check();
     }
-    // copying is over when nothing pale is left
-    function copied() { if (mode === 'copy' && firstEmpty() < 0 && (one || !q.carry)) check(); }
 
     function touchCell(i) {
-      if (mode === 'copy' ? typed[i] != null : mode !== 'answer') return;
+      if (mode !== 'answer') return;
       active = i;
       picked = false;
       tap();
@@ -905,7 +900,7 @@ window.OrchardScreens = function (kit) {
           var both = written.concat(got);
           if (written !== PLAIN && OE.readStroke(both, PLACE) === 'one') { got = both; kind = 'one'; }
           else if (kind !== 'one' || b.h < boundsOf(written).h * 0.6) { fade(); return 'none'; }
-        } else if (kind === 'other' && (mode === 'needs' || mode === 'copy') && ++refused >= 3) {
+        } else if (kind === 'other' && (mode === 'needs' || (pale && q.carry)) && ++refused >= 3) {
           clear(); // no dead end: after three honest tries the cat accepts it
           setOne(PLAIN);
           return 'one';
@@ -959,7 +954,7 @@ window.OrchardScreens = function (kit) {
     }
     place.addEventListener('click', function (e) { if (e.detail === 0) togglePlain(); });
 
-    var padKey = kit.keypad(pad, { press: press, locked: function () { return mode !== 'answer' && mode !== 'copy' && mode !== 'needs'; } });
+    var padKey = kit.keypad(pad, { press: press, locked: function () { return mode !== 'answer' && mode !== 'needs'; } });
     wire(node, { exit: function () { kit.askExit(isDead); } });
 
     return {
@@ -1115,7 +1110,7 @@ window.OrchardScreens = function (kit) {
       '<div class="card"><h2>איך זה עובד</h2>' +
         '<p>זה דף מחברת, כמו בכיתה: כותבים ספרה בכל משבצת, ואת ה־1 הקטן כותבים עם האצבע מעל העשרות. המשחק לא מלמד שיטה. איך פותרים, זה מה שלומדים בבית הספר.</p>' +
         '<p>המשחק אף פעם לא מגלה מראש אם צריך 1 למעלה. ההחלטה הזאת היא חלק מהתרגיל, ולכן התרגילים תמיד מעורבבים.</p>' +
-        '<p>אין כאן שעון, ומהירות לא נמדדת. אחרי טעות מופיע הסבר קצר ומנסים שוב. אחרי שלוש טעויות באותו תרגיל התשובה מופיעה בספרות בהירות, וכותבים עליהן. כל תרגיל נגמר בהצלחה.</p>' +
+        '<p>אין כאן שעון, ומהירות לא נמדדת. אחרי טעות מופיע הסבר קצר ומנסים שוב. אחרי שלוש טעויות באותו תרגיל מופיעה בבהיר ספרת היחידות, וגם ה־1 הקטן אם צריך אותו, והחתול אומר אילו ספרות מחברים בעשרות. את תוצאת העשרות המשחק לא מגלה, אותה פותרים תמיד לבד.</p>' +
         '<p>תרגיל שנפתר עם עזרה חוזר בקרוב במספרים אחרים, ותרגיל שכבר הולך טוב חוזר אחרי כמה ימים. דבר שנאסף לא נלקח.</p></div>' +
       '</div><div class="col">' +
       '<div class="card"><h2>תרגילים עם 1 קטן למעלה</h2><p>בכל סיבוב יש תרגילים שצריך בהם לכתוב 1 קטן מעל העשרות, וגם תרגילים שלא. אם הנושא עוד לא נלמד בכיתה, אפשר לתרגל בינתיים בלעדיו.</p>' +

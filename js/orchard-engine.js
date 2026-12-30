@@ -33,7 +33,7 @@
   const NEW_CATS_A_DAY = 8; // however many rounds are played, so that the story lasts
   const PLAIN_BEFORE_SHORT = 2; // cats to meet before the unusual shapes appear
   const CARRY_BEFORE_REST = 3;
-  const SHOW_AFTER = 3; // wrong checks until the answer is shown for copying
+  const SHOW_AFTER = 3; // wrong checks until the 1 and the ones digit are shown faintly
   const SMALL_ON_TOP = 1 / 3; // `short`: how often the one-digit number is the upper one
 
   const CREDIT_GAPS = [1, 1, 2, 5, 10, 20]; // days until the next credit, indexed by credits (5+ = 20)

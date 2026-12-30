@@ -110,7 +110,7 @@ OrchardEngine.nextQuestion(state, round, {day, rng})
    //     index, total, stage /* of the cat, before */} or null when the round is over
 OrchardEngine.check(state, round, {digits:[ones,tens], carry:bool, day})
    // digits are numbers. Never mutates state unless status is 'solved'.
-   // -> {status:'wrong', slip, wrong:[...], tries, ones:{x,y,sum}, tens:{x,y,sum}, show:bool /* 3rd miss: show the answer to copy */}
+   // -> {status:'wrong', slip, wrong:[...], tries, ones:{x,y,sum}, tens:{x,y,sum}, show:bool /* from the 3rd miss: show the 1 and the ones digit faintly, never the tens */}
    // -> {status:'needsOne'}                 digits right, 1 needed and missing. Ask for it, then call check again
    // -> {status:'solved', grade, oranges, extraOne:bool, catId, stageBefore, stageAfter, met:bool, settled:bool, credits}
 OrchardEngine.finishRound(state, round, {day}) // -> {total, solo, oranges, bonus, met:[catId], settled:[catId]}
@@ -199,8 +199,8 @@ The save stays one object under `penguins-v1`. Save after every solved exercise.
    - The tree at a stop is `tree({look: q.index, state:'secret'})`: nothing in the picture, the sounds, the spoken text or the order of events hints at the cat or its stage.
    - **Solved:** ones and tens turn green, an orange flies from the basket to the tree, the leaves open, the cat climbs down, eats, dances, hops into the parade.
      `solo` gets a golden orange as well. A quick, happy beat (about 2s), then the next tree. First settling as a resident gets a short celebration like the penguins' `party`.
-   - **Wrong:** a soft sound, the message, and a paw reaches in and wipes the cells in `wrong`. The digits that are right stay. Third miss (`show`): the digits appear faintly in their cells and the
-     child writes over them, the 1 included. There is no dead end.
+   - **Wrong:** a soft sound, the message, and a paw reaches in and wipes the cells in `wrong`. The digits that are right stay. From the third miss (`show`) the small 1
+     and the ones digit appear faintly, to write over, and the message names the digits to add in the tens. The tens digit is never revealed (the parent's decision).
    - Messages have a fixed place that never moves the page: beside it in landscape, below it in portrait. They are spoken by a small cat sitting by the notebook.
    - Progress: six small oranges. Exit asks as in the penguins' round.
 5. **Harvest end** (`feast`): sunset (`dusk`), the juice stand, the hero and the whole parade drinking, oranges earned, who came down from the tree and who moved in. "עוד סיבוב", "לפרדס", home.
@@ -226,7 +226,9 @@ The save stays one object under `penguins-v1`. Save after every solved exercise.
 | `ones`, second miss | 7 ועוד 8 הם 15. (when s >= 10 add: את ה־5 כותבים למטה, ואת ה־1 למעלה.) |
 | `extra`, 1 written | כמעט! 3 ועוד 4 הם 7, אז לא צריך 1 למעלה. |
 | `extra`, not written; `tens` | כמעט! היחידות נכונות. מחברים שוב את העשרות. |
-| third miss | כותבים ביחד, לפי הספרות הבהירות. |
+| third miss, ones wrong | as `ones`, second miss |
+| third miss, only tens wrong | היחידות כבר במקום. עכשיו מחברים את העשרות: 1 ועוד 4 ועוד 3. |
+| the same, with a single digit in the tens | היחידות כבר במקום. בעשרות יש רק ספרה אחת, אז אין מה להוסיף לה. |
 
 When `forgot`, `both` or `swapped` say that a 1 goes on top and it is not there yet, the place may glow softly until it is written. That is the only time it is marked.
 
