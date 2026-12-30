@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PenguinArt gallery</title>
+<link rel="stylesheet" href="../css/art.css">
+<style>
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #e6ecfa; color: #1c2b45; }
+  header { position: sticky; top: 0; z-index: 5; background: #123a52; color: #fff; padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  header a { color: #bfeadd; }
+  header label { cursor: pointer; }
+  section { padding: 10px 14px 18px; }
+  h2 { margin: 6px 0 8px; font-size: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  figure { margin: 0; text-align: center; }
+  figcaption { font-size: 11px; opacity: .75; }
+  .night { background: linear-gradient(#123a52, #1f6f86); color: #fff; }
+  .p { width: 160px; } .p80 { width: 80px; } .p120 { width: 120px; }
+  .big { width: 400px; } .wide { width: 760px; } .hero { width: 240px; } .sled { width: 384px; } .isle { width: 240px; }
+  .item { width: 120px; } .fruit { width: 96px; } .icon { width: 56px; color: #3f51b5; }
+  .stage { position: relative; height: 520px; overflow: hidden; background: #123a52; }
+  .stage > .sky { position: absolute; inset: 0; } .stage > .sky svg { width: 100%; height: 100%; }
+  .layer { position: absolute; bottom: 0; left: 0; display: flex; width: max-content; }
+  .layer > svg { flex: none; }
+  .actor { position: absolute; }
+  body.solo section { display: none; } body.solo section.on { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <b>PenguinArt</b><span id="nav"></span>
+  <label><input type="checkbox" id="still"> freeze motion</label>
+  <label><input type="checkbox" id="calm"> calm (crowds)</label>
+</header>
+<main id="main"></main>
+<script src="../js/art.js"></script>
+<script>
+(function () {
+  var A = window.PenguinArt, main = document.getElementById('main'), nav = document.getElementById('nav');
+  var WEAR = ['hat-red', 'scarf-blue', 'earmuffs', 'bow', 'glasses', 'crown'];
+  var DECOR = ['bush', 'snowman', 'lights', 'sled', 'igloo', 'slide'];
+  var STAGES = ['egg', 'cracked', 'chick', 'adult'], MOODS = ['idle', 'happy', 'hungry'];
+  function fig(svg, cls, cap) { return '<figure class="' + cls + '">' + svg + (cap == null ? '' : '<figcaption>' + cap + '</figcaption>') + '</figure>'; }
+  function section(id, title, html, night) {
+    nav.insertAdjacentHTML('beforeend', '<a href="#' + id + '">' + id + '</a> ');
+    main.insertAdjacentHTML('beforeend', '<section id="' + id + '"' + (night ? ' class="night"' : '') + '><h2>' + title + '</h2>' + html + '</section>');
+  }
+  function row(list) { return '<div class="row">' + list.join('') + '</div>'; }
+  var all = []; for (var i = 0; i < 36; i++) all.push(i);
+
+  section('hair', 'the hero, hair colours and styles', row(['short', 'long'].reduce(function (all, st) {
+    return all.concat(A.hairColours().map(function (c) { return fig(A.hero({ pose: 'idle', hair: c.id, style: st }), 'hero', c.id + ' ' + st); }));
+  }, []).concat(['cheer', 'think', 'sled'].map(function (p) { return fig(A.hero({ pose: p, hair: 'brown', style: 'long' }), p === 'sled' ? 'hero wide' : 'hero', p + ' long'); }))));
+  section('hero', 'the hero, every pose', row(['idle', 'cheer', 'think'].map(function (p) { return fig(A.hero({ pose: p }), 'hero', p); }).concat(fig(A.hero({ pose: 'sled' }), 'sled', 'sled'))), true);
+  section('moods', 'Stages and moods', row([].concat.apply([], STAGES.map(function (s) { return MOODS.map(function (m) { return fig(A.penguin({ stage: s, variant: 0, mood: m }), 'p', s + ' / ' + m); }); }))));
+  section('adults', 'All 36 adults', row(all.map(function (v) { return fig(A.penguin({ stage: 'adult', variant: v, mood: 'idle' }), 'p120', v); })));
+  section('chicks', 'All 36 chicks', row(all.map(function (v) { return fig(A.penguin({ stage: 'chick', variant: v, mood: 'idle' }), 'p120', v); })));
+  section('eggs', 'All 36 eggs', row(all.map(function (v) { return fig(A.penguin({ stage: 'egg', variant: v }), 'p80', v); })) + row(all.map(function (v) { return fig(A.penguin({ stage: 'cracked', variant: v }), 'p80', v); })));
+  section('wear', 'Wearables on a chick and on the three adult bodies', ['chick:4', 'adult:0', 'adult:1', 'adult:2'].map(function (key) {
+    var q = key.split(':');
+    return row(WEAR.map(function (w) { return fig(A.penguin({ stage: q[0], variant: +q[1], mood: 'idle', wear: w }), 'p', key + ' ' + w); }));
+  }).join('') + row(WEAR.map(function (w, n) { return fig(A.penguin({ stage: 'adult', variant: 9 + n, mood: n % 2 ? 'happy' : 'hungry', wear: w }), 'p', w + ' + mood'); })));
+  section('items', 'Shop items', row(WEAR.concat(DECOR).map(function (id) { return fig(A.item(id), 'item', id); })));
+  section('fruit', 'Fruit', row(['blue', 'straw', 'rasp', 'gold'].map(function (f) { return fig(A.fruit(f), 'fruit', f); }).concat(['blue', 'straw', 'rasp', 'gold'].map(function (f) { return '<span style="width:32px">' + A.fruit(f) + '</span>'; }))), true);
+  section('icons', 'Icons', row(['home', 'sound', 'mute', 'shop', 'colony', 'parent', 'back', 'erase', 'check', 'lock'].map(function (n) { return fig(A.icon(n), 'icon', n); })));
+  section('islands', 'Islands', row([2, 3, 4, 5, 6, 7, 8, 9].map(function (t, n) { return fig(A.island({ table: t, selected: false, percent: n * 14 }), 'isle', t); }).concat([2, 3, 4, 5, 6, 7, 8, 9].map(function (t) { return fig(A.island({ table: t, selected: true, percent: 50 }), 'isle', t + ' selected'); }))), true);
+  function tiled(name, h, bottom) { return '<div class="layer" data-layer="' + name + '" style="bottom:' + bottom + 'px">' + [0, 1].map(function () { return A.scene(name).replace('<svg ', '<svg style="height:' + h + 'px;width:' + h * 4 + 'px;margin-right:-1px" '); }).join('') + '</div>'; }
+  function actor(svg, w, left, bottom) { return '<div class="actor" style="width:' + w + 'px;left:' + left + 'px;bottom:' + bottom + 'px">' + svg + '</div>'; }
+  section('scene', 'Layered scene (drag the slider to travel and check the seams)',
+    '<input id="travel" type="range" min="0" max="1500" value="0" style="width:100%"><div class="stage"><div class="sky">' + A.scene('sky') + '</div>' + tiled('far', 300, 110) + tiled('near', 260, 70) + tiled('ground', 220, -60) +
+    actor(A.hero({ pose: 'sled' }), 250, 120, 88) + [12, 20, 4].map(function (v, n) { return actor(A.penguin({ stage: n === 1 ? 'chick' : 'adult', variant: v, mood: 'happy' }), 110, 380 + n * 100, 92); }).join('') + actor(A.penguin({ stage: 'cracked', variant: 7 }), 110, 20, 92) + '</div>');
+  section('layers', 'Layers on their own', ['sky', 'far', 'near', 'ground'].map(function (l) { return '<div style="background:#7f93c9;margin-bottom:8px">' + A.scene(l) + '</div>'; }).join(''));
+  section('small', 'At 80px', row(all.slice(0, 12).map(function (v) { return fig(A.penguin({ stage: 'adult', variant: v, wear: WEAR[v] || null }), 'p80'); }).concat(all.slice(12, 20).map(function (v) { return fig(A.penguin({ stage: 'chick', variant: v, wear: WEAR[v - 12] || null }), 'p80'); }), ['idle', 'cheer', 'think', 'sled'].map(function (p) { return fig(A.hero({ pose: p }), 'p80'); }), [2, 5, 8, 9].map(function (t) { return fig(A.island({ table: t, percent: 40 }), 'p80'); }), WEAR.concat(DECOR).map(function (d) { return fig(A.item(d), 'p80'); }))));
+
+  document.getElementById('travel').addEventListener('input', function (e) {
+    var x = +e.target.value, speed = { far: 0.15, near: 0.45, ground: 1 }, w = { far: 1199, near: 1039, ground: 879 };
+    document.querySelectorAll('.layer').forEach(function (l) { var n = l.dataset.layer; l.style.transform = 'translateX(' + (((x * speed[n]) % w[n]) - w[n]) + 'px)'; });
+  });
+  document.getElementById('still').addEventListener('change', function (e) { main.classList.toggle('ba-still', e.target.checked); });
+  document.getElementById('calm').addEventListener('change', function (e) { main.classList.toggle('ba-calm', e.target.checked); });
+
+  // ?only=adults shows one section; ?only=zoom&art=penguin:adult:3:idle:crown shows one drawing large.
+  var q = new URLSearchParams(location.search), only = q.get('only');
+  if (q.has('still')) { main.classList.add('ba-still'); document.getElementById('still').checked = true; }
+  if (only === 'zoom') {
+    main.innerHTML = '<section class="on night"><div class="row">' + (q.get('art') || '').split(',').map(function (a) {
+      var p = a.split(':');
+      return fig(p[0] === 'penguin' ? A.penguin({ stage: p[1], variant: +p[2], mood: p[3], wear: p[4] || null }) : p[0] === 'island' ? A.island({ table: +p[1], selected: p[2] === '1', percent: +p[3] }) : p[0] === 'hero' ? A.hero({ pose: p[1] }) : A[p[0]](p[1]), 'big' + (p[1] === 'sled' ? ' wide' : ''), a);
+    }).join('') + '</div></section>';
+  } else if (only) { document.body.classList.add('solo'); only.split(',').forEach(function (s) { document.getElementById(s).classList.add('on'); }); }
+})();
+</script>
+</body>
+</html>
