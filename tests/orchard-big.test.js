@@ -1,76 +1,14 @@
 'use strict';
-// The cats' orchard: three-digit exercises, and rounds that hold both sizes.
+// The cats' orchard: rounds that hold both sizes.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  E, IDS, SMALL, BIG, CAT, GRADES, D, seeded, copy, view, percent, right, reply, assertLegal, longestRun, newWatch, playRound, always, sometimes,
-  stateWith, shy, resident, allCats, everyone,
-} = require('./orchard.test.js');
-
-/** Only this big cat can come: it waits, and today's new cats were all met already. */
-const only = (id) => stateWith({ ...allCats(() => resident({ metDay: D })), [id]: shy({ waiting: true }) }, { big: 'on' });
-
-test('exercises: every rule holds for every big cat over thousands of draws, with good variety', (t) => {
-  const PER_CAT = 3000;
-  for (const id of BIG) {
-    const cat = CAT[id];
-    const rng = seeded(cat.variant + 1);
-    const state = only(id);
-    const all = new Set();
-    const columns = [new Set(), new Set(), new Set()];
-    let shorter = 0;
-    let onTop = 0;
-    let upperIsLarger = 0;
-    for (let n = 0; n < PER_CAT; n++) {
-      const round = E.startRound(state, { day: D, rng });
-      round.sizes[0] = true;
-      const q = E.nextQuestion(state, round, { day: D, rng });
-      assert.equal(q.catId, id);
-      assertLegal(q);
-      all.add(q.a + '+' + q.b);
-      columns.forEach((c, i) => c.add([q.top[i], q.bottom[i]].join()));
-      if (q.a < 100 || q.b < 100) shorter++;
-      if (q.a < 100) onTop++;
-      if (q.a > q.b) upperIsLarger++;
-    }
-    assert.ok(all.size > PER_CAT * 0.85, `${id}: ${all.size} different exercises`);
-    assert.equal(columns[0].size, cat.marks[0] ? 45 : 36, `${id}: every pair of ones digits appears`);
-    if (cat.kind === 'bigPlain' || cat.kind === 'bigChain') assert.equal(shorter, 0);
-    else {
-      assert.ok(Math.abs(shorter / PER_CAT - 1 / 4) < 0.03, `${id}: ${shorter} with a two-digit number`);
-      assert.ok(Math.abs(onTop / shorter - 1 / 3) < 0.07, `${id}: ${onTop} on top`);
-    }
-    if (!shorter) assert.ok(Math.abs(upperIsLarger / PER_CAT - 0.5) < 0.04);
-    if (id === 'c21' || cat.kind !== CAT[BIG[BIG.indexOf(id) - 1]]?.kind) {
-      t.diagnostic(`${cat.kind}: ${all.size} different in ${PER_CAT} draws, ${percent(shorter, PER_CAT)} with a two-digit number`);
-    }
-  }
-});
-
-test('exercises: also with no luck at all there is always a legal one, never twice in a round', () => {
-  for (const id of BIG) {
-    for (const rng of [() => 0, () => 0.9999999999, () => 0.5, () => 0.24]) {
-      const state = only(id);
-      const round = E.startRound(state, { day: D, rng });
-      const pairs = new Set();
-      for (let n = 0; n < 40; n++) {
-        round.sizes = [true];
-        const q = E.nextQuestion(state, round, { day: D, rng });
-        assertLegal(q);
-        assert.equal(q.catId, id);
-        pairs.add([q.a, q.b].sort().join());
-        round.current = null;
-      }
-      assert.equal(pairs.size, 40);
-    }
-  }
-});
+const { E, IDS, BIG, CAT, GRADES, D, seeded, copy, percent, right, reply, assertLegal, newWatch, playRound, always, sometimes, stateWith, shy, resident, allCats, everyone } = require('./orchard.test.js');
 
 test('rounds of both sizes: 2 big ones twice, then 3, and 4 after 8 big cats', (t) => {
   for (let seed = 1; seed <= 150; seed++) {
     const rng = seeded(seed);
-    const state = stateWith(allCats(() => shy()), { big: 'on' });
+    const state = stateWith(allCats(() => resident()), { big: 'on' });
     const watch = newWatch();
     const counts = [];
     for (let r = 0; r < 14; r++) counts.push(playRound(state, { day: D + (r >> 1), rng }, always('solo'), watch).sizes.filter((s) => s === 3).length);

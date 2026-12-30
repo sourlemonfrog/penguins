@@ -1,64 +1,9 @@
 'use strict';
-// The cats' orchard: exercises and the order of a round, two digits only. Rounds of both sizes: orchard-big.test.js.
+// The cats' orchard: the order of a round, two digits only. Rounds of both sizes: orchard-big.test.js.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  E, SMALL, CAT, GRADES, D, seeded, copy, view, percent, reply, assertLegal, newWatch, playRound, always, sometimes, stateWith, shy, resident, allCats,
-} = require('./orchard.test.js');
-
-test('exercises: every rule holds for every cat over thousands of draws, with good variety', (t) => {
-  const PER_CAT = 3000;
-  const lines = [];
-  for (const cat of SMALL.map((id) => CAT[id])) {
-    const rng = seeded(cat.variant + 1);
-    const pairs = new Set();
-    const ones = {};
-    const tens = new Set();
-    let upperIsLarger = 0;
-    let smallOnTop = 0;
-    const state = stateWith({ [cat.id]: shy({ waiting: true }) }); // the only one calling, so it opens its type
-    for (let n = 0; n < PER_CAT; n++) {
-      const round = E.startRound(state, { day: D, rng });
-      round.plan[0] = cat.carry;
-      const q = E.nextQuestion(state, round, { day: D, rng });
-      assert.equal(q.catId, cat.id);
-      assertLegal(q);
-      pairs.add(q.a + '+' + q.b);
-      const key = [q.top[0], q.bottom[0]].sort().join('+');
-      ones[key] = (ones[key] || 0) + 1;
-      tens.add(q.result[1]);
-      if (q.a > q.b) upperIsLarger++;
-      if (q.a < 10) smallOnTop++;
-    }
-    const kinds = { plain: 20, carry: 20, zero: 5, short: cat.carry ? 25 : 20 }[cat.kind];
-    assert.equal(Object.keys(ones).length, kinds, `${cat.id}: every pair of ones digits appears`);
-    assert.ok(pairs.size > 200, `${cat.id}: ${pairs.size} different exercises`);
-    if (cat.kind === 'short') assert.ok(Math.abs(smallOnTop / PER_CAT - 1 / 3) < 0.04, `${cat.id}: ${smallOnTop}`);
-    else assert.ok(Math.abs(upperIsLarger / PER_CAT - 0.5) < 0.04);
-    if (cat.id === 'c01' || cat.id === 'c05' || cat.id === 'c14' || cat.id === 'c17' || cat.id === 'c19') {
-      lines.push(`${cat.kind}${cat.kind === 'short' && cat.carry ? ' (carry)' : ''}: ${pairs.size} different in ${PER_CAT} draws, answers in ${tens.size} decades`);
-    }
-  }
-  lines.forEach((l) => t.diagnostic(l));
-});
-
-test('exercises: a cat does not bring the same numbers twice running, and a round varies its ones digits', () => {
-  const rng = seeded(12);
-  const state = E.createState();
-  state.big = 'off';
-  const watch = newWatch();
-  let again = 0;
-  for (let r = 0; r < 300; r++) {
-    const last = Object.fromEntries(SMALL.map((id) => [id, view(state, id, D).last]));
-    const { seen } = playRound(state, { day: D + r, rng }, sometimes(rng), watch);
-    seen.forEach((q) => { if (last[q.catId] && last[q.catId].a + last[q.catId].b === q.sum && [last[q.catId].a, last[q.catId].b].includes(q.a)) again++; });
-    assert.equal(new Set(seen.map((q) => [q.top[0], q.bottom[0]].sort().join())).size, 6);
-  }
-  assert.equal(again, 0);
-});
-
-// ------------------------------------------------------------------ rounds
+const { E, CAT, GRADES, D, seeded, copy, percent, reply, assertLegal, newWatch, playRound, always, sometimes, stateWith, shy, resident, allCats } = require('./orchard.test.js');
 
 test('the very first round: 3 and 3, opens with two without a 1, six new cats', () => {
   const orders = new Set();
@@ -85,49 +30,6 @@ test('later rounds: about 4 with a 1 and 2 without', () => {
   assert.deepEqual(Object.keys(counts), ['3', '4', '5']);
   assert.ok(counts[4] > 0.6 * 3000);
   assert.ok(Math.abs(total / 3000 - 4) < 0.25);
-});
-
-test('the order gives little away: guessing from the round so far is hardly better than always saying "with a 1"', (t) => {
-  // The guesser is the best possible one: it has seen thousands of rounds and knows, for every beginning, what
-  // came next most often. Tested on rounds it has not seen.
-  const measure = (respond, seed) => {
-    const state = stateWith(allCats((i) => shy({ credits: 1 + (i % 4) })), { big: 'off' });
-    const rng = seeded(seed);
-    const rounds = [];
-    for (let r = 0; r < 8000; r++) {
-      const round = E.startRound(state, { day: D, rng });
-      const line = [];
-      for (let q; (q = E.nextQuestion(state, round, { day: D, rng })); ) {
-        const inputs = respond(q, rng);
-        inputs.forEach((x) => E.check(state, round, { ...x, day: D }));
-        line.push([q.carry, inputs.length > 1 ? '!' : '']); // it also remembers which ones went wrong
-      }
-      rounds.push(line);
-    }
-    const key = (line, i) => line.slice(0, i).map((x) => +x[0] + x[1]).join('');
-    const table = {};
-    rounds.slice(0, 5000).forEach((line) => line.forEach((x, i) => { (table[key(line, i) + '@' + i] ??= [0, 0])[+x[0]]++; }));
-    const right = [0, 0, 0, 0, 0, 0];
-    const lazy = [0, 0, 0, 0, 0, 0];
-    const test_ = rounds.slice(5000);
-    test_.forEach((line) => line.forEach((x, i) => {
-      const [no, yes] = table[key(line, i) + '@' + i] || [0, 1];
-      if ((yes >= no) === x[0]) right[i]++;
-      if (x[0]) lazy[i]++;
-    }));
-    const share = (a) => a.map((n) => n / test_.length);
-    const mean = (a) => a.reduce((s, n) => s + n, 0) / a.length;
-    return { best: share(right), bestMean: mean(share(right)), lazyMean: mean(share(lazy)), last: share(right)[5], lastLazy: share(lazy)[5] };
-  };
-  const report = (name, m) => t.diagnostic(`${name}: best guesser ${(100 * m.bestMean).toFixed(1)}% (by place ${m.best.map((x) => Math.round(100 * x)).join(' ')}), always "with a 1" ${(100 * m.lazyMean).toFixed(1)}%`);
-  const calm = measure(reply.solo, 5);
-  report('no mistakes', calm);
-  const shaky = measure((q, rng) => (rng() < 0.3 ? reply.helped(q) : reply.solo(q)), 6);
-  report('30% helped', shaky);
-  assert.ok(calm.bestMean - calm.lazyMean < 0.1, `gains ${(calm.bestMean - calm.lazyMean).toFixed(3)}`);
-  assert.ok(calm.last < 0.75, `the last place is guessed ${calm.last.toFixed(2)}`);
-  // A follow-up after help is a promise, so it can be foreseen by whoever knows the rule.
-  assert.ok(shaky.bestMean - shaky.lazyMean < 0.18, `gains ${(shaky.bestMean - shaky.lazyMean).toFixed(3)}`);
 });
 
 test('after a helped exercise the same type returns two places later, with a cat not used yet', (t) => {

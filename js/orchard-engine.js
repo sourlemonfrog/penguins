@@ -15,8 +15,8 @@
  * one above the tens, mark 1 the one above the hundreds. Mark m is made in column m and goes into column m + 1.
  *
  * Exercises come in two sizes. Size 2 is two digits. Size 3, "big", joins once size 2 goes well (see `bigIsOpen`).
- * As long as the big ones are closed, everything about size 2 is as it was before they existed, down to the
- * order in which random numbers are drawn. Saves rely on nothing else, but children's progress was built on it.
+ * As long as the big ones are closed, everything about size 2 is as it was before they existed, down to the order
+ * in which random numbers are drawn (tests/orchard-live.test.js compares the two versions).
  */
 (function (root, factory) {
   'use strict';
@@ -41,13 +41,14 @@
   const SHOW_AFTER = 3; // wrong checks until the 1 and the ones digit are shown faintly
   const SMALL_ON_TOP = 1 / 3; // `short`: how often the one-digit number is the upper one
 
-  const READY_OF = 12; // the big ones open when, of the last 12 two-digit exercises with a 1,
+  const READY_OF = 12; // the big ones open when all two-digit cats were met, and of the last 12 two-digit exercises with a 1,
   const READY_SOLO = 9; // at least 9 were unaided,
   const READY_DAYS = 2; // on at least 2 different days
   const BIG_START = 2; // big exercises in a round, until BIG_START_DONE of them were solved
   const BIG_START_DONE = 4;
   const BIG_PLACES = 3; // from then on
-  const BIG_MOST = 4; // and once BIG_MOST_MET big cats were met. The rest always stays two-digit
+  const BIG_MOST = 4; // and once BIG_MOST_MET big cats were met. The rest always stays two-digit.
+  // Only BIG_START again when all big cats are residents and some two-digit ones are not: those are waited for now.
   const BIG_MOST_MET = 8;
   const SHORTER = 1 / 4; // how often a big exercise has a two-digit addend
   const CARRY_SHARE = 2 / 3; // two-digit exercises with a 1, in a round of both sizes
@@ -143,12 +144,13 @@
     }));
   })();
 
-  /** The pairs of digits that may stand in one column of a big exercise. `one`: a 1 comes in, `sends`: a 1 goes on. */
+  /** All pairs of digits, upper and lower, whose sum passes the test. */
   function pairsFor(test) {
     const list = [];
     for (let x = 1; x <= 9; x++) for (let y = 1; y <= 9; y++) if (test(x + y)) list.push([x, y]);
     return list;
   }
+  /** For each big kind the pairs that may stand in its ones, tens and hundreds, so that it needs exactly its 1s. */
   const BIG_COLUMNS = {};
   CATS.filter((c) => c.size === 3).forEach((c) => {
     const one = c.marks[0] ? 1 : 0;
@@ -346,6 +348,7 @@
   // ---------------------------------------------------------------- the big ones
 
   function isReadyForBig(state) {
+    if (CATS.some((c) => c.size === 2 && !isMet(peek(state, c.id)))) return false; // first the ones who are here
     const last = state.recent.filter((e) => CAT[e.catId] && CAT[e.catId].size === 2 && CAT[e.catId].carry).slice(-READY_OF);
     const days = last.map((e) => e.day);
     return last.filter((e) => e.grade === 'solo').length >= READY_SOLO && days.filter((d, i) => days.indexOf(d) === i).length >= READY_DAYS;
@@ -375,6 +378,8 @@
   /** How many places of the next round go to big exercises. */
   function bigPlaces(state) {
     const recs = CATS.filter((c) => c.size === 3).map((c) => peek(state, c.id));
+    const settling = (size) => CATS.some((c) => c.size === size && peek(state, c.id).stage !== 'resident');
+    if (!settling(3) && settling(2)) return BIG_START;
     if (recs.filter(isMet).length >= BIG_MOST_MET) return BIG_MOST;
     return recs.reduce((n, rec) => n + rec.seen, 0) < BIG_START_DONE ? BIG_START : BIG_PLACES;
   }
@@ -902,6 +907,7 @@
     const BINS = 20;
     const tol = READ.thick * box.h;
     const steep = Math.tan((READ.lean * Math.PI) / 180);
+    const bins = points.map((r) => Math.min(BINS - 1, Math.floor(((r.y - box.y) / box.h) * BINS)));
     let best = null;
     for (let i = 0; i < points.length; i++) {
       for (let j = 0; j < points.length; j++) {
@@ -911,18 +917,18 @@
         if (dy < 0.55 * box.h || Math.abs(q.x - p.x) > steep * dy) continue;
         const len = distance(p, q);
         const line = { x: p.x, y: p.y, dx: (q.x - p.x) / len, dy: dy / len };
-        const seen = [];
-        let covered = 0;
+        let seen = 0; // one bit for every bin
         let off = 0;
         let inside = 0;
-        points.forEach((r) => {
-          const v = Math.abs(offset(line, r));
-          if (v > tol) return;
+        for (let n = 0; n < points.length; n++) { // the innermost of three loops, so kept plain
+          const v = Math.abs(offset(line, points[n]));
+          if (v > tol) continue;
           inside++;
           off += v;
-          const bin = Math.min(BINS - 1, Math.floor(((r.y - box.y) / box.h) * BINS));
-          if (!seen[bin]) { seen[bin] = true; covered++; }
-        });
+          seen |= 1 << bins[n];
+        }
+        let covered = 0;
+        for (; seen; seen &= seen - 1) covered++;
         line.span = covered / BINS;
         line.rough = off / inside / box.h;
         line.score = line.span - 3 * line.rough;

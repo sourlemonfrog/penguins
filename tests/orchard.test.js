@@ -33,6 +33,7 @@ function seeded(seed) {
 
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const view = (state, id, day) => E.catView(state, id, day);
+const stageOf = (state, id) => (state.cats[id] ? state.cats[id].stage : 'hidden'); // the quick way, for the loops below
 const percent = (n, of) => (100 * n / of).toFixed(1) + '%';
 const digits = (n, size) => Array.from({ length: size }, (_, i) => (n >= 10 ** i ? Math.floor(n / 10 ** i) % 10 : null));
 
@@ -90,7 +91,7 @@ function longestRun(list) {
 }
 
 function unlocked(state, id) {
-  const met = (kind) => E.CATS.filter((c) => c.kind === kind && view(state, c.id, D).stage !== 'hidden').length;
+  const met = (kind) => E.CATS.filter((c) => c.kind === kind && stageOf(state, c.id) !== 'hidden').length;
   const { kind, carry } = CAT[id];
   if (kind === 'zero' || (kind === 'short' && carry)) return met('carry') >= 3;
   if (kind === 'short') return met('plain') >= 2;
@@ -105,12 +106,13 @@ const newWatch = () => ({ soloDays: {}, stages: {}, rounds: [] });
 /** `respond(q, day)` returns the list of checks to make. After it runs out, the child copies the answer. */
 function playRound(state, opts, respond, watch = newWatch()) {
   const { day, rng } = opts;
-  const met = IDS.filter((id) => view(state, id, day).stage !== 'hidden');
+  const met = IDS.filter((id) => stageOf(state, id) !== 'hidden');
   const first = state.roundsPlayed === 0 && met.length < 6;
   const maxNew = first ? 6 : 4;
   const mixed = E.bigIsOpen(state) && !first;
   const bigSeen = BIG.reduce((n, id) => n + view(state, id, day).seen, 0);
-  const bigPlanned = !mixed ? 0 : met.filter((id) => CAT[id].size === 3).length >= 8 ? 4 : bigSeen < 4 ? 2 : 3;
+  const settling = (ids) => ids.some((id) => view(state, id, day).stage !== 'resident');
+  const bigPlanned = !mixed ? 0 : !settling(BIG) && settling(SMALL) ? 2 : met.filter((id) => CAT[id].size === 3).length >= 8 ? 4 : bigSeen < 4 ? 2 : 3;
   const oranges = state.oranges;
   // Credits from before this watch began count as days of their own.
   IDS.forEach((id) => { watch.soloDays[id] ??= new Set(Array.from({ length: view(state, id, day).credits }, (_, i) => 'before' + i)); });
@@ -137,8 +139,8 @@ function playRound(state, opts, respond, watch = newWatch()) {
       if (seen.length) assert.notEqual(seen.at(-1).catId, q.catId, 'same cat twice in a row');
     }
     // Who comes first: waiting or due, then hidden in table order, then residents who are due, then met cats with the fewest credits.
-    const free = E.CATS.filter((c) => c.size === q.size && !seen.some((x) => x.catId === c.id)).map((c) => view(state, c.id, day));
-    const same = free.filter((v) => v.marks.join() === q.marks.join());
+    const free = E.CATS.filter((c) => c.size === q.size && !seen.some((x) => x.catId === c.id));
+    const same = free.filter((c) => c.marks.join() === q.marks.join()).map((c) => view(state, c.id, day));
     const calling = same.filter((v) => v.stage !== 'hidden' && (v.waiting || v.due));
     const hidden = same.filter((v) => v.stage === 'hidden' && unlocked(state, v.id));
     const fresh = seen.filter((x) => x.stage === 'hidden').length;
@@ -156,8 +158,8 @@ function playRound(state, opts, respond, watch = newWatch()) {
     } else {
       assert.equal(q.catId, hidden[0].id);
       // In a mixed round another pattern of 1s would have done, except at the end, when one kind of exercise was still missing.
-      const others = free.filter((v) => v.stage !== 'hidden');
-      assert.ok(!mixed || !others.length || (q.index === 5 && others.every((v) => v.carry !== q.carry)), 'more new cats than planned only when there is nobody else');
+      const others = free.filter((c) => stageOf(state, c.id) !== 'hidden');
+      assert.ok(!mixed || !others.length || (q.index === 5 && others.every((c) => c.carry !== q.carry)), 'more new cats than planned only when there is nobody else');
     }
     if (q.stage === 'hidden') assert.ok(unlocked(state, q.catId), q.catId + ' came too early');
 
@@ -201,7 +203,8 @@ function playRound(state, opts, respond, watch = newWatch()) {
     }
     if (r.settled) assert.ok(watch.soloDays[q.catId].size >= 3, 'settled before 3 different days');
     IDS.forEach((id) => {
-      const now = view(state, id, day).stage;
+      const now = stageOf(state, id);
+      if (now === watch.stages[id]) return;
       assert.ok(RANK[now] >= RANK[watch.stages[id] || 'hidden'], id + ' went backwards');
       watch.stages[id] = now;
     });
@@ -699,12 +702,13 @@ const practice = (line, over = {}) => {
     if (x === ' ') day++;
     else recent.push({ day, catId: x === '.' ? 'c01' : 'c05', grade: x === '+' || x === '.' ? 'solo' : x === 'r' ? 'reminded' : 'helped', slip: null });
   });
-  return E.migrate({ recent, roundsPlayed: 9, ...over });
+  return E.migrate({ recent, roundsPlayed: 9, cats: allCats(() => resident()), ...over });
 };
 
 test('the big ones open after 9 unaided of the last 12 with a 1, on 2 different days, and stay open', () => {
   const opens = (line) => E.bigIsOpen(practice(line));
   assert.equal(E.bigIsOpen(E.createState()), false);
+  assert.equal(E.bigIsOpen(practice('++++++++ +++', { cats: allCats(() => shy(), SMALL.slice(0, 19)) })), false, 'one two-digit cat is still hiding');
   assert.equal(opens('+++++++++ '), false, 'one day');
   assert.equal(opens('++++++++ +'), true);
   assert.equal(opens('++++++++ .......'), false, 'exercises without a 1 do not count, for the days either');

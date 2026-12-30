@@ -32,11 +32,11 @@ and `bigBoth` one addend has two digits (on top in a third of those). `bigChain`
 
 **Opening.** `state.big`: `'auto'` (default) | `'on'` | `'off'`. `bigIsOpen(state)`:
 - `carries === false` or `'off'`: closed. `'on'`: open.
-- `'auto'`: open once, among the last 12 two-digit exercises that needed a 1, at least 9 were `solo`, on at least 2 different days. Then `state.bigOpened = true` and it stays open.
+- `'auto'`: open once all 20 two-digit cats were met and, among the last 12 two-digit exercises that needed a 1, at least 9 were `solo`, on at least 2 different days. Then `state.bigOpened = true` and it stays open.
 - `state.bigNews` is true from the first opening until the screens have told the child (they set it to false).
 While closed, the new cats do not exist for the child: not counted, not listed, not chosen. Cats already met stay visible even if the parent switches back to `'off'`.
 
-**Rounds** keep 6 exercises. Once open: 2 big ones in each of the first two rounds, then 3, and 4 once 8 big cats were met. Never fewer than 2 two-digit ones. Both sizes are mixed in a varied order. The two-digit places
+**Rounds** keep 6 exercises. Once open: 2 big ones in each of the first two rounds, then 3, and 4 once 8 big cats were met; back to 2 when all big cats are residents and some two-digit ones are not. Never fewer than 2 two-digit ones. Both sizes are mixed in a varied order. The two-digit places
 keep about the same share with a 1 as today. Among the big ones the four patterns of marks must be varied, so that knowing about the first 1, or about earlier exercises, says little about the second: measure it.
 Unlocking inside the big group: `bigPlain`, `bigTens` first; `bigHundreds` after 2 `bigTens` cats were met; `bigBoth` after 2 `bigHundreds`; `bigChain` after 1 `bigBoth`. New cats a round and a day: as today, over both groups.
 After a `helped` exercise the follow-up two places later has the same size and, when possible, the same marks.
@@ -92,7 +92,7 @@ Nothing else is needed.
 - **From the third miss** (`show`): the ones digit faintly, as today; the 1 above the tens faintly if needed, as today; the 1 above the hundreds faintly only when it is needed **and the tens are already right**.
 - **When they open** (`bigNews`): the next time the child comes to the grove, or taps "עוד סיבוב" at the feast, a short friendly announcement with two of the new cats: title "הגיעו חתולים חדשים!", text "הם באו מהצד הרחוק של הפרדס, ומביאים איתם תרגילים גדולים יותר: עם מאות!", button "איזה כיף!".
 - **Grove** with up to 32 cats, at all four sizes, still pretty and tappable. Counts use `progress().total`.
-- **Parent tab:** a card "תרגילים עם מאות" with three choices, in the style of the existing pace setting: "כשמוכנים" (מומלץ. נפתח לבד כשתרגילים דו־ספרתיים עם 1 למעלה הולכים טוב לבד), "כבר עכשיו", "עוד לא". Say whether they are open now.
+- **Parent tab:** a card "תרגילים עם מאות" with three choices, in the style of the existing pace setting: "כשמוכנים" (מומלץ. נפתח לבד אחרי שפוגשים את 20 החתולים הראשונים, כשתרגילים עם 1 למעלה הולכים טוב לבד), "כבר עכשיו", "עוד לא". Say whether they are open now.
   Once open, a second group of rows in "מה הולך טוב לבד" for the five kinds, with examples and plain names, and the common slip of the big ones. When `carries` is off, this card explains that it waits for that.
   Update "איך זה עובד" where it speaks of two digits only.
 - Feast, card, tale and shop must cope with longer exercises such as `247 + 385 = 632`.

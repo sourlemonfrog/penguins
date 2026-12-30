@@ -9,6 +9,7 @@ const path = require('node:path');
 const {
   E, SMALL, BIG, D, seeded, copy, playRound, sometimes, simulate, KIDS, visit,
 } = require('./orchard.test.js');
+const { shapes, finger, CELLS } = require('./orchard-marks.test.js');
 
 const LIVE = (() => {
   try {
@@ -144,9 +145,23 @@ test('two digits: every exercise with every answer gives what it gave', only, (t
   t.diagnostic(`${n} answers compared`);
 });
 
-test('cats, shop and reading are what they were', only, () => {
+test('cats, shop and reading a 1 are what they were', only, (t) => {
   assert.deepEqual(E.CATS.slice(0, 20).map((c) => without(c, 'size', 'marks')), LIVE.CATS.map((c) => ({ ...c })));
   assert.deepEqual(E.SHOP, LIVE.SHOP);
+  const rng = seeded(8);
+  const seen = {};
+  for (const group of ['ones', 'others']) {
+    for (const name of Object.keys(shapes(rng)[group])) {
+      for (let i = 0; i < 60; i++) {
+        const box = { x: 10, y: 20, w: CELLS[i % 5], h: CELLS[i % 5] };
+        const strokes = finger(shapes(rng)[group][name](), { height: box.h * (0.1 + rng()), cx: box.x + box.w * (2 * rng() - 0.5), cy: box.y + box.h * rng(), rng });
+        const was = LIVE.readStroke(strokes, box);
+        assert.equal(E.readStroke(strokes, box), was, name);
+        seen[was] = (seen[was] || 0) + 1;
+      }
+    }
+  }
+  t.diagnostic(`marks read the same: ${JSON.stringify(seen)}`);
 });
 
 test('a save of the live version opens here without any loss', only, (t) => {
@@ -175,7 +190,7 @@ test('a save of the live version opens here without any loss', only, (t) => {
     if (now.bigOpened) ready++;
   }
   t.diagnostic(`${ready} of 60 children were ready and find the big ones open at once`);
-  assert.ok(ready > 20 && ready < 60);
+  assert.ok(ready > 10 && ready < 60);
 });
 
 test('a save of this version, opened and saved by the live one, comes back unharmed', only, () => {
