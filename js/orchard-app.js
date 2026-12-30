@@ -73,7 +73,10 @@ window.OrchardScreens = function (kit) {
   function view(id) { return OE.catView(kit.orchard, id, kit.today()); }
   function views() { return OE.activeCats(kit.orchard).map(function (c) { return view(c.id); }); } // the cats of the hundreds only once they have come
   function isMet(v) { return v.stage !== 'hidden'; }
-  function moodOf(v) { return isMet(v) && (v.waiting || v.due) ? 'miss' : 'idle'; }
+  // is this cat's sort of exercise being played now? If the parent has put it off, the cat does not long for a visit
+  function canCome(v) { return (kit.orchard.carries !== false || !v.carry) && (v.size === 2 || OE.bigIsOpen(kit.orchard)); }
+  function longs(v) { return isMet(v) && (v.waiting || v.due) && canCome(v); }
+  function moodOf(v) { return longs(v) ? 'miss' : 'idle'; }
   // a cat grows up when it stops being shy and moves in
   function cat(id, stage, mood, drink) {
     return OA.cat({ variant: view(id).variant, size: stage === 'resident' ? 'grown' : 'kitten', mood: mood || 'idle', wear: kit.orchard.wear[id] || null, drink: !!drink });
@@ -314,7 +317,7 @@ window.OrchardScreens = function (kit) {
       var v = view(id), met = isMet(v), home = v.stage === 'resident';
       var wears = OE.SHOP.filter(function (it) { return it.kind === 'wear' && owns(it.id); });
       var line = !met ? 'מישהו מציץ מבין העלים. מי זה? כשפותרים תרגיל, הוא יורד מהעץ!'
-        : v.waiting || v.due ? 'מחכה לעוד תרגיל ביחד.'
+        : longs(v) ? 'מחכה לעוד תרגיל ביחד.'
         : home ? 'כבר לא מתבייש בכלל. הפרדס הוא הבית!'
         : v.credits ? 'כבר פחות ביישן. עוד קצת, והוא עובר לגור בפרדס!'
         : 'עדיין ביישן. אם פותרים איתו לבד בשלושה ימים שונים, הוא עובר לגור בפרדס!';
@@ -337,14 +340,14 @@ window.OrchardScreens = function (kit) {
             return cat(id, v.stage, 'happy');
           });
         }
-      }).then(function (r) { if (r === 'shop') go('stall'); else if (r === 'off') go('harvest'); });
+      }).then(function (r) { if (r === 'shop') go('stall'); else if (r === 'off') setOut(); });
     }
 
     wire(node, {
       back: function () { tap(); go('world'); },
       shop: function () { tap(); go('stall'); },
       tale: function () { tap(); go('tale'); },
-      off: function () { tap(); go('harvest'); },
+      off: function () { tap(); setOut(); },
       card: function (n) { tap(); card(n.getAttribute('data-id')); },
       guest: function () { kit.visit(guest); }
     });
@@ -603,6 +606,7 @@ window.OrchardScreens = function (kit) {
       if (t === 'extra' && over) return k === 2 ? W.extraHundreds : fill(W.extraWritten, first);
       if (t === 'extra') return k === 2 ? W.hundreds : W.tens;
       if (t === 'ones') return fill(onesMissed < 2 ? W.ones : first.sum >= 10 ? W.onesAgainCarry : W.onesAgain, first);
+      if (t === 'both' && marks[k] && (r.columns[k].x + r.columns[k].y + r.columns[k].one) % 10 === 1) return k ? W.hundreds : W.tens; // both 1s are where they belong
       if (k === 1 && (t === 'both' || t === 'swapped')) return W.fullTens;
       return fill(W[t] || W.tens, first);
     }
@@ -1021,7 +1025,8 @@ window.OrchardScreens = function (kit) {
       // One mark, seen together with the 1s that are already there -> {kind, mark, ink, plain}. 'belongs': nothing new
       function understand(g) {
         var b = boundsOf(g.ink), kind = g.kind, m = g.mark == null ? nearest(b) : g.mark;
-        if (kind === 'one' && marks[m] && Math.abs(off(b, m)) > 0.28) { // near the border, and the place on that side is still empty
+        // Right at the border, or off to one side and well away from the 1 that is there: meant for the empty place on that side
+        if (kind === 'one' && marks[m] && (Math.abs(off(b, m)) > 0.4 || (Math.abs(off(b, m)) > 0.28 && Math.abs(b.cx - boundsOf(marks[m].strokes).cx) > 0.4))) {
           var side = off(b, m) < 0 ? m + 1 : m - 1;
           if (places[side] && !marks[side]) m = side;
         }
@@ -1115,6 +1120,13 @@ window.OrchardScreens = function (kit) {
     };
   };
 
+  // Every way into a round goes through here: news of the big exercises comes before the first of them, not after it
+  function setOut() {
+    var here = $('.screen'), news = announce();
+    if (news) news.then(function () { if (here.isConnected) go('harvest'); });
+    else go('harvest');
+  }
+
   // the cats who bring the hundreds have come: said once, in the grove or at the end of a round, whichever comes first. -> a promise, or null when there is no news
   function announce() {
     if (!OE.bigIsOpen(kit.orchard) || !kit.orchard.bigNews) return null;
@@ -1178,8 +1190,7 @@ window.OrchardScreens = function (kit) {
     wire(node, {
       again: function () {
         tap();
-        var news = announce(); // before the first exercise with hundreds, not after it
-        if (news) news.then(function () { if (node.isConnected) go('harvest'); }); else go('harvest');
+        setOut();
       },
       grove: function () { tap(); go('grove'); },
       home: function () { tap(); go('home'); }
@@ -1205,7 +1216,7 @@ window.OrchardScreens = function (kit) {
       owns: owns, money: function () { return kit.orchard.oranges; }, one: 'תפוז', many: 'תפוזים',
       buy: function (id) { return OE.buy(kit.orchard, id); },
       note: { wear: 'נוגעים בחתול בפרדס כדי להלביש.', decor: 'זה כבר עומד בפרדס.' },
-      back: 'grove', backLabel: 'לפרדס', backIcon: 'orchard', earn: 'harvest', kinds: ['orange', 'blossom', 'goldOrange'], land: 'orchard'
+      back: 'grove', backLabel: 'לפרדס', backIcon: 'orchard', setOut: setOut, kinds: ['orange', 'blossom', 'goldOrange'], land: 'orchard'
     });
   };
 
@@ -1320,6 +1331,16 @@ window.OrchardScreens = function (kit) {
         x.setAttribute('aria-checked', it);
       });
     }
+    // the choice changes what the whole page says, so draw it again, with the button still under the finger
+    function again(sel) {
+      var top = $(sel, node).getBoundingClientRect().top;
+      sync();
+      kit.save();
+      go('parent', { tab: 'orchard' });
+      var page = $('.screen.parent'), b = $(sel, page);
+      page.scrollTop += b.getBoundingClientRect().top - top;
+      b.focus({ preventScroll: true });
+    }
     return {
       html: html,
       acts: {
@@ -1327,8 +1348,8 @@ window.OrchardScreens = function (kit) {
           kit.select(node, '.days button', x);
           $('.day-info', node).textContent = weeks.line(Number(x.getAttribute('data-i')));
         },
-        carries: function () { kit.orchard.carries = kit.orchard.carries === false; kit.save(); sync(); },
-        big: function (x) { kit.orchard.big = x.getAttribute('data-v'); sync(); kit.save(); }
+        carries: function () { kit.orchard.carries = kit.orchard.carries === false; again('.switch'); },
+        big: function (x) { kit.orchard.big = x.getAttribute('data-v'); again('.pace [data-v="' + x.getAttribute('data-v') + '"]'); }
       },
       ready: function (n) { node = n; sync(); }
     };

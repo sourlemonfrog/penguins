@@ -1,6 +1,6 @@
 // Offline play. VERSION is written by tools/release.js: run it before every upload,
 // so that every device picks up the new files together.
-const VERSION = '46ca36c9bd';
+const VERSION = '904964d42d';
 const CACHE = 'penguins-' + VERSION;
 const FILES = [
   './',

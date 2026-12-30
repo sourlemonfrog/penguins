@@ -366,10 +366,21 @@
   var current = null; // {name, node, leave, onKey, onResize, back}
   var guard = false;
 
+  // Did another open copy of the game save something since? Then go on from there. -> bool
+  function refresh() {
+    var s = null;
+    try { s = window.localStorage.getItem(KEY); } catch (e) { return false; }
+    if (!s || s === saved) return false;
+    adopt(load());
+    Snd.setEnabled(soundOn());
+    return true;
+  }
+
   function go(name, params) {
     if (!screens[name]) return;
     closeModal(null);
     if (current && current.leave) current.leave();
+    refresh();
     resetPool();
     app.className = 'app at-' + name;
     var scr = screens[name](params || {});
@@ -1532,7 +1543,7 @@
 
   // ------------------------------------------------------------------ SHOP
   // One shop, whatever the land. o: {title, items, groups: [[kind, heading]], art, fruit: svg, purse, owns, money: function (), one, many: names of
-  // the fruit, buy: function (id), note: {wear, decor}, back: screen, backLabel, backIcon, earn: screen, kinds: what bursts out, land}
+  // the fruit, buy: function (id), note: {wear, decor}, back: screen, backLabel, backIcon, earn: screen or setOut: function, kinds: what bursts out, land}
   function shop(o) {
     function ware(it) {
       var mine = o.owns(it.id), far = !mine && o.money() < it.price;
@@ -1563,7 +1574,7 @@
           art: o.art(id), title: it.name,
           html: '<p>' + (gap === 1 ? 'עוד ' + o.one + ' אחד' : 'עוד ' + gap + ' ' + o.many) + ' וזה שלך!</p>',
           buttons: [{ label: 'אוספים עוד', cls: 'rasp', value: 'play' }, { label: 'סגירה', value: null }]
-        }).then(function (v) { if (v) go(o.earn); });
+        }).then(function (v) { if (v) { if (o.setOut) o.setOut(); else go(o.earn); } });
         return;
       }
       modal({
@@ -1826,13 +1837,8 @@
   // other one saved in the meantime, so that the older copy never writes over it. Never in the middle of a round.
   var RESTING = ['home', 'world', 'map', 'colony', 'grove', 'shop', 'stall', 'parent'];
   function catchUp() {
-    if (document.hidden || !current || RESTING.indexOf(current.name) < 0) return;
-    var s = null;
-    try { s = window.localStorage.getItem(KEY); } catch (e) { return; }
-    if (!s || s === saved) return;
-    adopt(load());
-    Snd.setEnabled(soundOn());
-    go(current.name);
+    if (document.hidden || !current || ['round', 'harvest'].indexOf(current.name) >= 0 || !refresh()) return;
+    if (RESTING.indexOf(current.name) >= 0) go(current.name); // the others, such as the end of a round, stay as they are and go on from the newer save
   }
   document.addEventListener('visibilitychange', catchUp);
   window.addEventListener('pageshow', catchUp);

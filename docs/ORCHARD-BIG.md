@@ -71,7 +71,7 @@ readMarks(strokes, boxes)
    // -> [{kind:'one', mark, strokes:[index...]} | {kind:'other'|'misplaced'|'none', mark|null, strokes:[...]}...]
 ```
 `recent` keeps 120 entries. Migration: all new fields optional, defaults as above; saves of the live version load without any loss; a save of this version opened by the live version (`841010b`) and saved there comes back
-unharmed (test it with the real old file: `git show 841010b:js/orchard-engine.js`).
+unharmed, except that live keeps only the last 60 `recent` entries, which feed the parent page (test it with the real old file: `git show 841010b:js/orchard-engine.js`).
 
 ---
 
