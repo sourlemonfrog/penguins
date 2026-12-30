@@ -86,6 +86,7 @@
 
   // ------------------------------------------------------------------ state
   var storageOk = true, carriedOver = false;
+  var saved = null; // the save as this copy of the game last knew it
   function load() {
     var raw = null;
     try {
@@ -93,6 +94,7 @@
       for (var i = 0; !s && i < ls.length; i++) {
         if (EARLIER_KEY.test(ls.key(i))) { s = ls.getItem(ls.key(i)); carriedOver = !!s; }
       }
+      saved = s;
       raw = s ? JSON.parse(s) : null;
     } catch (e) { raw = null; }
     try {
@@ -106,8 +108,12 @@
     // to engine.js the orchard is one of those unknown sections, so the line above has just put back the stored,
     // older one. The orchard in hand is always the newer
     state.orchard = orchard;
-    try { window.localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; }
-    catch (e) { storageOk = false; }
+    try {
+      var text = JSON.stringify(state);
+      window.localStorage.setItem(KEY, text);
+      saved = text;
+      storageOk = true;
+    } catch (e) { storageOk = false; }
   }
   var state, orchard;
   // every way a state comes in goes through here, so that the two lands always travel together
@@ -1814,6 +1820,22 @@
     get busy() { return !!openModal; }
   };
   var orchardLand = window.OrchardScreens(kit);
+
+  // The game may be open twice on one device, as an app and in a browser tab. Coming back to a copy picks up what the
+  // other one saved in the meantime, so that the older copy never writes over it. Never in the middle of a round.
+  var RESTING = ['home', 'world', 'map', 'colony', 'grove', 'shop', 'stall', 'parent'];
+  function catchUp() {
+    if (document.hidden || !current || RESTING.indexOf(current.name) < 0) return;
+    var s = null;
+    try { s = window.localStorage.getItem(KEY); } catch (e) { return; }
+    if (!s || s === saved) return;
+    adopt(load());
+    Snd.setEnabled(soundOn());
+    go(current.name);
+  }
+  document.addEventListener('visibilitychange', catchUp);
+  window.addEventListener('pageshow', catchUp);
+  window.addEventListener('storage', catchUp);
 
   // ------------------------------------------------------------------ start
   var debug = {

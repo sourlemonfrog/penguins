@@ -45,7 +45,7 @@
   const RECENT_READ = 40;
 
   const KINDS = ['plain', 'carry', 'zero', 'short'];
-  const SLIPS = ['both', 'mirrored', 'swapped', 'ones', 'forgot', 'extra', 'tens'];
+  const SLIPS = ['forgot', 'both', 'mirrored', 'swapped', 'ones', 'extra', 'tens'];
 
   const CATS = [];
   [['plain', false, 4], ['carry', true, 9], ['zero', true, 3], ['short', false, 2], ['short', true, 2]].forEach((group) => {
@@ -438,11 +438,11 @@
   function nameSlip(q, typed) {
     const s = columnOf(q, 0).sum;
     const t = columnOf(q, 1).sum; // without the 1
+    if (q.carry && typed[0] === q.result[0] && typed[1] === t) return 'forgot'; // 12 + 9 = 11 looks like `both`, but the ones are right
     if (s >= 10 && typed[0] === 1 && typed[1] === s % 10) return 'both';
     if (typed[0] === q.result[1] && typed[1] === q.result[0]) return 'mirrored';
     if (s >= 10 && typed[0] === 1 && s % 10 !== 1) return 'swapped';
     if (typed[0] !== q.result[0]) return 'ones';
-    if (q.carry && typed[1] === t) return 'forgot';
     if (!q.carry && typed[1] === t + 1) return 'extra';
     return 'tens';
   }

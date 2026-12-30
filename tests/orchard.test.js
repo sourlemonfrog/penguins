@@ -527,11 +527,11 @@ test('slips: every exercise and every pair of digits agree with the table in the
         const [o, d] = [typed % 10, Math.floor(typed / 10)];
         if (o === right[0] && d === right[1]) continue;
         const rules = [
+          ['forgot', s >= 10 && o === right[0] && d === tt],
           ['both', s >= 10 && o === 1 && d === s % 10],
           ['mirrored', o === right[1] && d === right[0]],
           ['swapped', s >= 10 && o === 1 && s % 10 !== 1],
           ['ones', o !== right[0]],
-          ['forgot', s >= 10 && d === tt],
           ['extra', s < 10 && d === tt + 1],
           ['tens', true],
         ];
@@ -558,6 +558,7 @@ test('slips: every exercise and every pair of digits agree with the table in the
 test('slips: the examples a teacher would recognise', () => {
   const slip = (a, b, ones, tens, carry = false) => { const r = open(a, b).check(ones, tens, carry); return [r.slip, ...r.wrong].join(' '); };
   assert.equal(slip(47, 38, 1, 5), 'both ones tens'); // 15 typed straight through
+  assert.equal(slip(12, 9, 1, 1, true), 'forgot tens'); // the 1 is on top but was not added
   assert.equal(slip(46, 35, 1, 1), 'both tens'); // 6 + 5 = 11: the ones digit happens to be right, so it stays
   assert.equal(slip(47, 38, 8, 5), 'mirrored ones tens');
   assert.equal(slip(47, 38, 1, 8), 'swapped ones tens');

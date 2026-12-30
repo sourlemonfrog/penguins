@@ -68,11 +68,11 @@ without removing credits. `waiting` clears on the next unaided solve. Clock chan
 Oranges: `solo` 3, `reminded` 2, `helped` 1, and 5 for finishing a round. Only `solo` earns credits.
 
 **Slips.** When digits are wrong, name the likeliest reason, first match wins (`s` = sum of the ones, `t` = sum of the tens without the 1):
-1. `both`: s >= 10 and the child typed 1 then the ones digit of `s` into ones and tens (typed "15" straight through)
-2. `mirrored`: the two digits are the right answer swapped
-3. `swapped`: s >= 10, ones digit is 1, and `s % 10 !== 1` (wrote the 1 below)
-4. `ones`: ones digit wrong
-5. `forgot`: ones right, 1 needed, tens equal to `t`
+1. `forgot`: ones right, 1 needed, tens equal to `t`
+2. `both`: s >= 10 and the child typed 1 then the ones digit of `s` into ones and tens (typed "15" straight through)
+3. `mirrored`: the two digits are the right answer swapped
+4. `swapped`: s >= 10, ones digit is 1, and `s % 10 !== 1` (wrote the 1 below)
+5. `ones`: ones digit wrong
 6. `extra`: ones right, 1 not needed, tens equal to `t + 1`
 7. `tens`: ones right, tens wrong otherwise
 
@@ -93,6 +93,7 @@ above the tens, same units. Returns `'one' | 'other' | 'misplaced' | 'none'`.
 - `one`: a child's 1 in any honest form: a straight or slanted line (up to about 40 degrees), drawn up or down, with a flag, with a foot, wobbly, 1 to 3 strokes.
 - `other`: clearly something else (0, 2, 3, 5, 7, a horizontal line, a closed loop, a scribble).
 - `misplaced`: would be a 1, but its middle is outside the carry cell by more than 0.35 of a cell.
+A mark added to a 1 that is already on the page belongs to it (a late flag or foot). When only the 1 is missing, the third mark that cannot be read is accepted, so there is no dead end.
 Be generous: a refused real 1 is much worse than an accepted sloppy one. Test with many synthetic strokes, with noise, at cell sizes from 40 to 120px.
 
 ### API

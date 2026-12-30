@@ -181,7 +181,8 @@ answer. Leaving mid-round keeps what was learned.
 ---
 
 ## 4. Growing the game
-The game will follow what the children learn at school. The next topic is not decided.
+The game will follow what the children learn at school. The second land, the cats' orchard (column addition), is specified in
+`docs/ORCHARD.md`; its progress is the `orchard` section of the save. What comes after it is not decided.
 - A new topic is a new **land**: its own animal, fruit, facts and progress, reached from a world map. The snow land stays.
 - Its progress goes in a **new top-level section** of the save, never inside `facts`. Older copies of the game keep sections
   and shop items they don't know (`migrate`, `keepUnknown`), so nothing is lost if one is still open on a device.

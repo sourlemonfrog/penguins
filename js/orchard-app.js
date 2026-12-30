@@ -338,6 +338,8 @@ window.OrchardScreens = function (kit) {
     var trace = [];       // what was written, in order: 0, 1 or 'one'
     var pale = false;     // digits to write over are shown
     var onesMissed = 0;
+    var written = null;   // the strokes of the 1 that is on the page
+    var refused = 0;      // marks in this exercise that could not be read as a 1
     var keepOne = true;   // false while a paw is about to wipe the 1
     var next = null;      // the waiting step of the flow
     var pal = null;       // id of the cat that sits by the page
@@ -463,6 +465,7 @@ window.OrchardScreens = function (kit) {
 
     function setOne(strokes, from) {
       one = true;
+      written = strokes;
       picked = false;
       forget('one');
       trace.push('one');
@@ -479,6 +482,7 @@ window.OrchardScreens = function (kit) {
     function dropOne(quiet) {
       if (!one) return;
       one = false;
+      written = null;
       picked = false;
       forget('one');
       oneEl.innerHTML = '';
@@ -531,6 +535,8 @@ window.OrchardScreens = function (kit) {
       trace = [];
       active = 0;
       pale = false;
+      written = null;
+      refused = 0;
       onesMissed = 0;
       mode = 'locked';
       dropOne(true);
@@ -733,7 +739,7 @@ window.OrchardScreens = function (kit) {
 
     // ---- the keypad
     function press(k) {
-      if (mode === 'needs') { if (k !== 'erase') again(); return; } // only the 1 is missing, and it is written, not typed
+      if (mode === 'needs') { if (k === 'erase') ink.cancel(); else again(); return; } // only the 1 is missing, and it is written, not typed
       if (mode !== 'answer' && mode !== 'copy') return;
       if (k === 'ok') { checkKey(); return; }
       if (k === 'erase') { erase(); return; }
@@ -753,6 +759,7 @@ window.OrchardScreens = function (kit) {
     }
     function again() { anim(note, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], 220); }
     function erase() {
+      if (ink.cancel()) return; // what was only just drawn goes first
       if (picked) { dropOne(); return; }
       if (mode === 'copy') return; // what is there was copied right
       var what = typed[active] != null ? active : trace[trace.length - 1];
@@ -783,7 +790,7 @@ window.OrchardScreens = function (kit) {
       draw();
     }
     cells.forEach(function (c, i) {
-      c.addEventListener('pointerdown', function (e) { e.preventDefault(); touchCell(i); });
+      c.addEventListener('pointerdown', function (e) { e.preventDefault(); if (!ink.busy()) touchCell(i); }); // a hand resting there while writing changes nothing
       c.addEventListener('click', function (e) { if (e.detail === 0) touchCell(i); }); // switch devices and screen readers
     });
 
@@ -791,6 +798,7 @@ window.OrchardScreens = function (kit) {
     var ink = Ink();
     function Ink() {
       var strokes = [], cur = null, id = null, box = null, timer = 0, fading = null;
+      var quiet = false; // drawn while the paw was wiping: the explanation on show must not be replaced
 
       function sizeUp() {
         var d = Math.min(window.devicePixelRatio || 1, 2.5), over = 0.5; // the canvas reaches half a square beyond the page
@@ -854,6 +862,7 @@ window.OrchardScreens = function (kit) {
         if (strokes.length >= 3) read();
         box = page.getBoundingClientRect();
         id = e.pointerId;
+        if (mode === 'wipe') quiet = true;
         cur = [];
         cur.t0 = e.timeStamp;
         try { zone.setPointerCapture(id); } catch (x) { /* fine without */ }
@@ -886,10 +895,21 @@ window.OrchardScreens = function (kit) {
       function read() {
         clearTimeout(timer);
         if (dead || !strokes.length) return 'none';
-        var got = strokes, b = boundsOf(got);
+        var got = strokes, b = boundsOf(got), hushed = quiet || mode === 'wipe';
         strokes = [];
+        quiet = false;
         if (!mayWrite()) { fade(); return 'none'; }
-        var kind = OE.readStroke(got.map(function (s) { return s.map(function (p) { return { x: p.x, y: p.y }; }); }), PLACE);
+        var kind = OE.readStroke(got, PLACE);
+        if (one && written && Math.max(b.w, b.h) >= 0.12) {
+          // a flag or a foot added in no hurry belongs to the 1 that is already there; a whole new 1 takes its place
+          var both = written.concat(got);
+          if (written !== PLAIN && OE.readStroke(both, PLACE) === 'one') { got = both; kind = 'one'; }
+          else if (kind !== 'one' || b.h < boundsOf(written).h * 0.6) { fade(); return 'none'; }
+        } else if (kind === 'other' && (mode === 'needs' || mode === 'copy') && ++refused >= 3) {
+          clear(); // no dead end: after three honest tries the cat accepts it
+          setOne(PLAIN);
+          return 'one';
+        }
         if (kind === 'one') {
           var fit = settle(got);
           clear();
@@ -905,7 +925,7 @@ window.OrchardScreens = function (kit) {
           return kind;
         }
         fade();
-        tell(kind === 'other' ? TEXT.strokeOther : TEXT.strokeMisplaced, 'miss');
+        if (!hushed) tell(kind === 'other' ? TEXT.strokeOther : TEXT.strokeMisplaced, 'miss');
         return kind;
       }
 
@@ -916,6 +936,16 @@ window.OrchardScreens = function (kit) {
       return {
         resize: sizeUp,
         finish: function () { if (cur) up(); return read(); },
+        busy: function () { return id !== null; },
+        cancel: function () {
+          if (!cur && !strokes.length) return false;
+          clearTimeout(timer);
+          strokes = [];
+          cur = id = null;
+          quiet = false;
+          clear();
+          return true;
+        },
         stop: function () { clearTimeout(timer); }
       };
     }
