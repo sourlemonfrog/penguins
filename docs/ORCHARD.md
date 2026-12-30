@@ -1,6 +1,6 @@
 # The cats' orchard ("פרדס החתולים"): build spec
 
-The second land of the game. It trains **column addition** ("חיבור ארוך"). Read `docs/SPEC.md` first: its hard rules
+The second land of the game. Three-digit exercises: see `docs/ORCHARD-BIG.md`. It trains **column addition** ("חיבור ארוך"). Read `docs/SPEC.md` first: its hard rules
 (classic scripts, no dependencies, no network, Hebrew RTL, maths always LTR, no personal details, original
 characters, no visible timer, nothing earned is taken away, big touch targets, reduced motion) all apply here.
 
