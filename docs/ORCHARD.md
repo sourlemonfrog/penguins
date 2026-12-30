@@ -228,7 +228,7 @@ The save stays one object under `penguins-v1`. Save after every solved exercise.
 | `extra`, not written; `tens` | כמעט! היחידות נכונות. מחברים שוב את העשרות. |
 | third miss, ones wrong | as `ones`, second miss |
 | third miss, only tens wrong | היחידות כבר במקום. עכשיו מחברים את העשרות: 1 ועוד 4 ועוד 3. |
-| the same, with a single digit in the tens | היחידות כבר במקום. בעשרות יש רק ספרה אחת, אז אין מה להוסיף לה. |
+| the same, with a single digit in the tens | היחידות כבר במקום. מסתכלים על העשרות: באיזה מספר יש עשרות? |
 
 When `forgot`, `both` or `swapped` say that a 1 goes on top and it is not there yet, the place may glow softly until it is written. That is the only time it is marked.
 

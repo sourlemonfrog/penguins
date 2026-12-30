@@ -1676,6 +1676,7 @@
           fresh.settings = state.settings;
           fresh.orchard = OE.createState();
           fresh.orchard.carries = orchard.carries; // what the parent chose and what was already explained stay
+          fresh.orchard.big = orchard.big;
           fresh.orchard.introSeen = orchard.introSeen;
           try { window.localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ }
           adopt(fresh);

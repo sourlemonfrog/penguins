@@ -1,5 +1,6 @@
 'use strict';
-// Run: node --test tests/orchard.test.js
+// The cats' orchard: rules of one exercise, memory, saves. The other files, tests/orchard-*.test.js, use the helpers below.
+// Run all of them side by side: node --test "tests/orchard*.test.js"
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,6 +12,8 @@ const ENGINE_FILE = path.join(__dirname, '..', 'js', 'orchard-engine.js');
 const E = require(ENGINE_FILE);
 
 const IDS = E.CATS.map((c) => c.id);
+const SMALL = IDS.slice(0, 20); // the cats that bring two digits
+const BIG = IDS.slice(20); // and three
 const CAT = Object.fromEntries(E.CATS.map((c) => [c.id, c]));
 const RANK = { hidden: 0, shy: 1, resident: 2 };
 const GRADES = ['solo', 'reminded', 'helped'];
@@ -31,33 +34,51 @@ function seeded(seed) {
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const view = (state, id, day) => E.catView(state, id, day);
 const percent = (n, of) => (100 * n / of).toFixed(1) + '%';
+const digits = (n, size) => Array.from({ length: size }, (_, i) => (n >= 10 ** i ? Math.floor(n / 10 ** i) % 10 : null));
 
 /** What the child writes at each check, in order, for the wanted grade. */
+const right = (q) => ({ digits: q.result, marks: q.marks });
 const reply = {
-  solo: (q) => [{ digits: q.result, carry: q.carry }],
-  reminded: (q) => (q.carry ? [{ digits: q.result, carry: false }, { digits: q.result, carry: true }] : [{ digits: q.result, carry: true }]),
-  helped: (q) => [{ digits: [q.result[0], (q.result[1] + 3) % 10], carry: q.carry }, { digits: q.result, carry: q.carry }],
+  solo: (q) => [right(q)],
+  reminded: (q) => (q.carry ? [{ digits: q.result, marks: q.marks.map(() => false) }, right(q)] : [{ digits: q.result, marks: [true, false].slice(0, q.size - 1) }]),
+  helped: (q) => [{ digits: q.result.map((d, i) => (i === q.size - 1 ? (d + 3) % 10 : d)), marks: q.marks }, right(q)],
 };
 
 /** Written separately from the engine on purpose: is this a legal exercise for this cat? */
 function assertLegal(q) {
   const cat = CAT[q.catId];
-  const [oa, ob] = [q.a % 10, q.b % 10];
-  const [ta, tb] = [(q.a - oa) / 10, (q.b - ob) / 10];
   const label = `${cat.id}: ${q.a} + ${q.b}`;
-  assert.deepEqual(q.top, [oa, ta || null], label);
-  assert.deepEqual(q.bottom, [ob, tb || null], label);
+  const at = (n, i) => Math.floor(n / 10 ** i) % 10;
+  assert.equal(q.size, cat.size, label);
+  assert.deepEqual(q.top, digits(q.a, q.size), label);
+  assert.deepEqual(q.bottom, digits(q.b, q.size), label);
   assert.equal(q.sum, q.a + q.b);
-  assert.deepEqual(q.result, [q.sum % 10, Math.floor(q.sum / 10)]);
-  assert.ok(q.sum <= 99 && oa > 0 && ob > 0 && q.a !== q.b, label);
-  assert.equal(q.carry, oa + ob >= 10, label);
-  assert.equal(q.carry, cat.carry, label);
-  assert.ok(ta + tb + (q.carry ? 1 : 0) <= 9, label);
-  [q.a, q.b].forEach((n) => assert.ok(n < 10 || n >= 12, label));
-  if (cat.kind === 'short') assert.equal((q.a < 10) + (q.b < 10), 1, label);
-  else assert.ok(q.a > 9 && q.b > 9, label);
-  if (cat.kind === 'carry') assert.ok(oa + ob >= 11 && oa + ob <= 18, label);
-  if (cat.kind === 'zero') assert.equal(oa + ob, 10, label);
+  assert.ok(q.sum < 10 ** q.size && q.a !== q.b, label);
+  assert.deepEqual(q.result, digits(q.sum, q.size));
+  [q.a, q.b].forEach((n) => assert.ok(!String(n).includes('0') && n !== 11 && !/^(.)\1\1$/.test(n), label));
+
+  const marks = [];
+  for (let i = 0, one = 0; i < q.size - 1; i++) {
+    one = at(q.a, i) + at(q.b, i) + one >= 10 ? 1 : 0;
+    marks.push(!!one);
+  }
+  assert.deepEqual(q.marks, marks, label);
+  assert.deepEqual(q.marks, cat.marks, label);
+  assert.equal(q.carry, marks.includes(true), label);
+  assert.equal(cat.carry, q.carry);
+
+  const ones = at(q.a, 0) + at(q.b, 0);
+  const tens = at(q.a, 1) + at(q.b, 1);
+  const lengths = [q.a, q.b].map((n) => String(n).length).sort().join('+');
+  const expected = {
+    plain: ['2+2'], carry: ['2+2'], zero: ['2+2'], short: ['1+2'],
+    bigPlain: ['3+3'], bigTens: ['3+3', '2+3'], bigHundreds: ['3+3', '2+3'], bigBoth: ['3+3', '2+3'], bigChain: ['3+3'],
+  }[cat.kind];
+  assert.ok(expected.includes(lengths), label);
+  if (cat.kind === 'carry') assert.ok(ones >= 11 && ones <= 18, label);
+  if (cat.kind === 'zero') assert.equal(ones, 10, label);
+  if (cat.kind === 'bigBoth') assert.ok(tens >= 10, label);
+  if (cat.kind === 'bigChain') assert.equal(tens, 9, label);
 }
 
 function longestRun(list) {
@@ -72,7 +93,10 @@ function unlocked(state, id) {
   const met = (kind) => E.CATS.filter((c) => c.kind === kind && view(state, c.id, D).stage !== 'hidden').length;
   const { kind, carry } = CAT[id];
   if (kind === 'zero' || (kind === 'short' && carry)) return met('carry') >= 3;
-  return kind !== 'short' || met('plain') >= 2;
+  if (kind === 'short') return met('plain') >= 2;
+  if (kind === 'bigHundreds') return met('bigTens') >= 2;
+  if (kind === 'bigBoth') return met('bigHundreds') >= 2;
+  return kind !== 'bigChain' || met('bigBoth') >= 1;
 }
 
 /** Remembers everything a state goes through, and asserts the rules that must hold for every child, always. */
@@ -84,6 +108,9 @@ function playRound(state, opts, respond, watch = newWatch()) {
   const met = IDS.filter((id) => view(state, id, day).stage !== 'hidden');
   const first = state.roundsPlayed === 0 && met.length < 6;
   const maxNew = first ? 6 : 4;
+  const mixed = E.bigIsOpen(state) && !first;
+  const bigSeen = BIG.reduce((n, id) => n + view(state, id, day).seen, 0);
+  const bigPlanned = !mixed ? 0 : met.filter((id) => CAT[id].size === 3).length >= 8 ? 4 : bigSeen < 4 ? 2 : 3;
   const oranges = state.oranges;
   // Credits from before this watch began count as days of their own.
   IDS.forEach((id) => { watch.soloDays[id] ??= new Set(Array.from({ length: view(state, id, day).credits }, (_, i) => 'before' + i)); });
@@ -109,8 +136,9 @@ function playRound(state, opts, respond, watch = newWatch()) {
       assert.equal(q.carry, false);
       if (seen.length) assert.notEqual(seen.at(-1).catId, q.catId, 'same cat twice in a row');
     }
-    // Who comes first: waiting or due, then hidden in table order, then met cats with the fewest credits.
-    const same = E.CATS.filter((c) => c.carry === q.carry && !seen.some((x) => x.catId === c.id)).map((c) => view(state, c.id, day));
+    // Who comes first: waiting or due, then hidden in table order, then residents who are due, then met cats with the fewest credits.
+    const free = E.CATS.filter((c) => c.size === q.size && !seen.some((x) => x.catId === c.id)).map((c) => view(state, c.id, day));
+    const same = free.filter((v) => v.marks.join() === q.marks.join());
     const calling = same.filter((v) => v.stage !== 'hidden' && (v.waiting || v.due));
     const hidden = same.filter((v) => v.stage === 'hidden' && unlocked(state, v.id));
     const fresh = seen.filter((x) => x.stage === 'hidden').length;
@@ -126,7 +154,10 @@ function playRound(state, opts, respond, watch = newWatch()) {
     } else if (same.some((v) => v.stage !== 'hidden')) {
       assert.equal(before.credits, Math.min(...same.filter((v) => v.stage !== 'hidden').map((v) => v.credits)));
     } else {
-      assert.ok(hidden.length, 'more new cats than planned only when there is nobody else');
+      assert.equal(q.catId, hidden[0].id);
+      // In a mixed round another pattern of 1s would have done, except at the end, when one kind of exercise was still missing.
+      const others = free.filter((v) => v.stage !== 'hidden');
+      assert.ok(!mixed || !others.length || (q.index === 5 && others.every((v) => v.carry !== q.carry)), 'more new cats than planned only when there is nobody else');
     }
     if (q.stage === 'hidden') assert.ok(unlocked(state, q.catId), q.catId + ' came too early');
 
@@ -136,7 +167,7 @@ function playRound(state, opts, respond, watch = newWatch()) {
     let asked = false;
     for (let n = 0; ; n++) {
       assert.ok(n < 30, 'an exercise must end');
-      const input = inputs.length ? inputs.shift() : { digits: q.result, carry: q.carry };
+      const input = inputs.length ? inputs.shift() : right(q);
       r = E.check(state, round, { ...input, day });
       if (r.status === 'solved') break;
       assert.equal(JSON.stringify(state), saved, 'nothing changes before it is solved');
@@ -148,10 +179,10 @@ function playRound(state, opts, respond, watch = newWatch()) {
       }
       assert.deepEqual(E.nextQuestion(state, round, { day, rng }), q, 'the exercise stays open');
     }
-    assert.equal(E.check(state, round, { digits: q.result, carry: q.carry, day }), null, 'a second tap does nothing');
+    assert.equal(E.check(state, round, { ...right(q), day }), null, 'a second tap does nothing');
 
     assert.equal(r.grade, misses ? 'helped' : asked || r.extraOne ? 'reminded' : 'solo');
-    assert.equal(r.oranges, { solo: 3, reminded: 2, helped: 1 }[r.grade]);
+    assert.equal(r.oranges, { solo: 3, reminded: 2, helped: 1 }[r.grade] + (q.size === 3 ? 1 : 0));
     assert.equal(r.catId, q.catId);
     assert.equal(r.stageBefore, before.stage);
     const after = view(state, q.catId, day);
@@ -181,10 +212,17 @@ function playRound(state, opts, respond, watch = newWatch()) {
 
   assert.equal(seen.length, 6);
   const types = seen.map((q) => q.carry);
-  if (state.carries !== false) {
-    assert.ok(longestRun(types) <= 3, 'four of one type in a row');
-    assert.equal(new Set(types).size, 2, 'both types in every round');
-    if (first) assert.deepEqual(types.slice(0, 2), [false, false]);
+  const sizes = seen.map((q) => q.size);
+  const bigOnes = sizes.filter((s) => s === 3).length;
+  if (state.carries !== false) assert.equal(new Set(types).size, 2, 'with and without a 1 in every round');
+  if (mixed) {
+    assert.ok(longestRun(sizes) <= 3, 'four of one size in a row');
+    assert.ok(bigOnes >= 2 && bigOnes <= 4, `${bigOnes} big ones`);
+    if (seen.every((q) => q.grade !== 'helped')) assert.equal(bigOnes, bigPlanned);
+  } else {
+    assert.equal(bigOnes, 0);
+    if (state.carries !== false) assert.ok(longestRun(types) <= 3, 'four of one type in a row');
+    if (first && state.carries !== false) assert.deepEqual(types.slice(0, 2), [false, false]);
   }
   const summary = E.finishRound(state, round, { day });
   assert.deepEqual(summary, {
@@ -199,7 +237,7 @@ function playRound(state, opts, respond, watch = newWatch()) {
   assert.deepEqual(E.finishRound(state, round, { day }), summary, 'pays once');
   assert.equal(state.oranges, oranges + earned + 5);
   assert.equal(E.nextQuestion(state, round, { day, rng }), null);
-  const result = { day, seen, types, summary, round, first };
+  const result = { day, seen, types, sizes, summary, round, first, mixed };
   watch.rounds.push(result);
   return result;
 }
@@ -210,300 +248,172 @@ const sometimes = (rng, solo = 0.6, reminded = 0.2) => (q) => {
   return reply[x < solo ? 'solo' : x < solo + reminded ? 'reminded' : 'helped'](q);
 };
 
-/** A state in which the given cats were met. */
+/** A state in which the given cats were met. Big ones stay closed unless `over` says otherwise. */
 const stateWith = (cats, over = {}) => E.migrate({ cats, roundsPlayed: 9, ...over });
 const shy = (over = {}) => ({ stage: 'shy', seen: 1, credits: 1, dueDay: D + 1, earnDay: D + 1, turn: 1, ...over });
 const resident = (over = {}) => ({ stage: 'resident', seen: 3, credits: 3, dueDay: D + 5, earnDay: D + 5, turn: 1, ...over });
-const allCats = (make) => Object.fromEntries(IDS.map((id, i) => [id, make(i)]));
+const allCats = (make, ids = SMALL) => Object.fromEntries(ids.map((id, i) => [id, make(i)]));
+const everyone = (make) => allCats(make, IDS);
 
 /** An open exercise of our choosing. */
 function open(a, b, catId = 'c05', state = E.createState()) {
-  const digits = (n) => [n % 10, n > 9 ? Math.floor(n / 10) : null];
+  const size = CAT[catId].size;
   const round = E.startRound(state, { day: D, rng: seeded(1) });
   E.nextQuestion(state, round, { day: D, rng: seeded(1) });
+  const marks = [(a % 10) + (b % 10) >= 10, (a % 100) + (b % 100) >= 100].slice(0, size - 1);
   Object.assign(round.current, {
-    catId, a, b, sum: a + b, top: digits(a), bottom: digits(b), result: digits(a + b), carry: (a % 10) + (b % 10) >= 10,
+    catId, a, b, sum: a + b, size, top: digits(a, size), bottom: digits(b, size), result: digits(a + b, size), marks, carry: marks.includes(true),
   });
-  return { state, round, check: (ones, tens, carry, day = D) => E.check(state, round, { digits: [ones, tens], carry, day }) };
+  return {
+    state,
+    round,
+    check: (ones, tens, carry, day = D) => E.check(state, round, { digits: [ones, tens], carry, day }),
+    // as it is read on paper: write('632', '11') has both 1s, write('632', '10') only the one above the hundreds
+    write: (answer, ones = '', day = D) => E.check(state, round, {
+      digits: [...answer].reverse().map((d) => (d === '_' ? null : Number(d))), marks: [...ones].reverse().map((m) => m === '1'), day,
+    }),
+  };
 }
 
-// ------------------------------------------------------------------ cats and exercises
+/** Solve one exercise with exactly this cat. */
+function visit(state, id, day, grade) {
+  const [a, b] = { plain: [23, 45], carry: [47, 38], bigPlain: [243, 325], bigTens: [247, 325], bigHundreds: [263, 375], bigBoth: [247, 385], bigChain: [247, 358] }[
+    CAT[id].size === 3 ? CAT[id].kind : CAT[id].carry ? 'carry' : 'plain'];
+  const { round } = open(a, b, id, state);
+  let r;
+  reply[grade](round.current).forEach((x) => { r = E.check(state, round, { ...x, day }); });
+  assert.equal(r.grade, grade);
+  return r;
+}
 
-test('20 cats in the agreed order', () => {
+/**
+ * An imagined child. Each slip has its own chance at the first try, column by column. After a message the child looks
+ * again, and `fix` is how often that helps. `learn` below 1 makes slips rarer with every exercise.
+ */
+function makeChild(rng, { sum20 = 0.03, sum10 = 0.01, forget = 0.03, tens = 0.01, extra = 0.01, fix = 0.8, learn = 0.99 } = {}) {
+  let k = 1;
+  return (q) => {
+    const attempt = (again) => {
+      const hit = (p) => rng() < p * k * (again ? 1 - fix : 1);
+      const written = [];
+      const marks = [];
+      let one = 0;
+      for (let i = 0; i < q.size; i++) {
+        const two = (q.top[i] || 0) + (q.bottom[i] || 0);
+        let s = two + one;
+        if (hit(two >= 10 ? sum20 : sum10)) s += rng() < 0.5 ? 1 : -1;
+        if (i > 0 && hit(tens)) s++;
+        written.push(Math.max(0, s) % 10);
+        if (i === q.size - 1) break;
+        marks.push(s >= 10);
+        one = s >= 10 ? 1 : 0;
+        if (one && hit(forget)) { // forgotten altogether, or added in the head and only not written
+          marks[i] = false;
+          one = rng() < 0.4 ? 1 : 0;
+        } else if (!one && hit(extra)) {
+          marks[i] = true;
+          one = rng() < 0.5 ? 1 : 0;
+        }
+      }
+      return { digits: written, marks };
+    };
+    // At the third miss the child is helped along. If only a 1 is missing, it is written when asked for.
+    const tries = [];
+    for (let n = 0; n < 3; n++) {
+      const x = attempt(n > 0);
+      tries.push(x);
+      if (x.digits.join() !== q.result.join()) continue;
+      if (q.marks.some((m, i) => m && !x.marks[i])) tries.push(right(q));
+      break;
+    }
+    k *= learn;
+    return tries;
+  };
+}
+
+/** Days of play from the very beginning. `big` is the parent's switch. */
+function simulate({ child, days, seed, rounds = 1, every = 1, big = 'auto', from = null }) {
+  const rng = seeded(seed);
+  const respond = makeChild(seeded(seed + 1000), child);
+  const watch = newWatch();
+  let state = from ? copy(from) : E.createState();
+  state.big = big;
+  const metAt = {};
+  const settledAt = {};
+  let opened = Infinity;
+  let dry = 0; // rounds in a row that brought nobody new and settled nobody, while there was somebody to wait for
+  let longestDry = 0;
+  for (let d = 0; d < days; d += every) {
+    for (let r = 0; r < rounds; r++) {
+      const { summary } = playRound(state, { day: D + d, rng }, respond, watch);
+      summary.met.forEach((id) => { metAt[id] = d + 1; });
+      const done = Object.keys(settledAt).length === E.activeCats(state).length;
+      summary.settled.forEach((id) => { settledAt[id] = d + 1; });
+      dry = summary.met.length + summary.settled.length || done ? 0 : dry + 1;
+      longestDry = Math.max(longestDry, dry);
+      if (E.bigIsOpen(state)) opened = Math.min(opened, d + 1);
+      state = E.migrate(copy(state)); // as if the app was closed and reopened
+    }
+  }
+  const dates = (at, ids) => ids.filter((id) => at[id]).map((id) => at[id]);
+  const by = (at, day, ids = IDS) => dates(at, ids).filter((d) => d <= day).length;
+  const all = (at, ids = IDS) => (dates(at, ids).length === ids.length ? Math.max(...dates(at, ids)) : Infinity);
+  const graded = watch.rounds.flatMap((r) => r.seen);
+  const solo = (list) => list.filter((q) => q.grade === 'solo').length / list.length;
+  return {
+    state, watch, longestDry, opened,
+    met: (day, ids) => by(metAt, day, ids),
+    settled: (day, ids) => by(settledAt, day, ids),
+    allMet: (ids) => all(metAt, ids),
+    allSettled: (ids) => all(settledAt, ids),
+    solo: solo(graded),
+    soloBig: solo(graded.filter((q) => q.size === 3)),
+    graded,
+  };
+}
+
+const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
+const median = (list) => list.slice().sort((x, y) => x - y)[Math.floor(list.length / 2)];
+const KIDS = {
+  'accurate, 1 round a day': { days: 60 },
+  'accurate, 2 rounds a day': { days: 60, rounds: 2 },
+  'accurate, 5 rounds a day': { days: 28, rounds: 5 },
+  'forgets the 1 half the time, 1 a day': { days: 90, child: { forget: 0.5, learn: 1 } },
+  'weak at adding to 20, 1 a day': { days: 90, child: { sum20: 0.35, sum10: 0.05, forget: 0.15, fix: 0.6, learn: 1 } },
+  'once a week, 2 rounds': { days: 120, rounds: 2, every: 7 },
+  'once a week, 1 round': { days: 180, every: 7 },
+  'nearly everything is hard, 1 a day': { days: 60, child: { sum20: 0.7, sum10: 0.3, forget: 0.5, tens: 0.2, fix: 0.4, learn: 1 } },
+};
+
+module.exports = {
+  E, ENGINE_FILE, IDS, SMALL, BIG, CAT, RANK, GRADES, D, seeded, copy, view, percent, digits, right, reply, assertLegal, longestRun, unlocked,
+  newWatch, playRound, always, sometimes, stateWith, shy, resident, allCats, everyone, open, visit,
+  makeChild, simulate, SEEDS, median, KIDS,
+};
+if (require.main !== module) return; // only the helpers were wanted
+
+// ------------------------------------------------------------------ cats
+
+test('32 cats in the agreed order', () => {
   assert.equal(E.ROUND_LENGTH, 6);
-  assert.deepEqual(E.CATS[0], { id: 'c01', kind: 'plain', carry: false, variant: 0 });
+  assert.deepEqual(E.CATS[0], { id: 'c01', kind: 'plain', size: 2, marks: [false], carry: false, variant: 0 });
   const expected = [];
-  const add = (from, to, kind, carry) => {
-    for (let n = from; n <= to; n++) expected.push({ id: 'c' + String(n).padStart(2, '0'), kind, carry, variant: n - 1 });
+  const add = (from, to, kind, ...marks) => {
+    for (let n = from; n <= to; n++) {
+      expected.push({ id: 'c' + String(n).padStart(2, '0'), kind, size: marks.length + 1, marks, carry: marks.includes(true), variant: n - 1 });
+    }
   };
   add(1, 4, 'plain', false);
   add(5, 13, 'carry', true);
   add(14, 16, 'zero', true);
   add(17, 18, 'short', false);
   add(19, 20, 'short', true);
+  add(21, 22, 'bigPlain', false, false);
+  add(23, 25, 'bigTens', true, false);
+  add(26, 28, 'bigHundreds', false, true);
+  add(29, 30, 'bigBoth', true, true);
+  add(31, 32, 'bigChain', true, true);
   assert.deepEqual(E.CATS, expected);
-});
-
-test('exercises: every rule holds for every cat over thousands of draws, with good variety', (t) => {
-  const PER_CAT = 3000;
-  const lines = [];
-  for (const cat of E.CATS) {
-    const rng = seeded(cat.variant + 1);
-    const pairs = new Set();
-    const ones = {};
-    const tens = new Set();
-    let upperIsLarger = 0;
-    let smallOnTop = 0;
-    const state = stateWith({ [cat.id]: shy({ waiting: true }) }); // the only one calling, so it opens its type
-    for (let n = 0; n < PER_CAT; n++) {
-      const round = E.startRound(state, { day: D, rng });
-      round.plan[0] = cat.carry;
-      const q = E.nextQuestion(state, round, { day: D, rng });
-      assert.equal(q.catId, cat.id);
-      assertLegal(q);
-      pairs.add(q.a + '+' + q.b);
-      const key = [q.top[0], q.bottom[0]].sort().join('+');
-      ones[key] = (ones[key] || 0) + 1;
-      tens.add(q.result[1]);
-      if (q.a > q.b) upperIsLarger++;
-      if (q.a < 10) smallOnTop++;
-    }
-    const kinds = { plain: 20, carry: 20, zero: 5, short: cat.carry ? 25 : 20 }[cat.kind];
-    assert.equal(Object.keys(ones).length, kinds, `${cat.id}: every pair of ones digits appears`);
-    assert.ok(pairs.size > 200, `${cat.id}: ${pairs.size} different exercises`);
-    if (cat.kind === 'short') assert.ok(Math.abs(smallOnTop / PER_CAT - 1 / 3) < 0.04, `${cat.id}: ${smallOnTop}`);
-    else assert.ok(Math.abs(upperIsLarger / PER_CAT - 0.5) < 0.04);
-    if (cat.id === 'c01' || cat.id === 'c05' || cat.id === 'c14' || cat.id === 'c17' || cat.id === 'c19') {
-      lines.push(`${cat.kind}${cat.kind === 'short' && cat.carry ? ' (carry)' : ''}: ${pairs.size} different in ${PER_CAT} draws, answers in ${tens.size} decades`);
-    }
-  }
-  lines.forEach((l) => t.diagnostic(l));
-});
-
-test('exercises: a cat does not bring the same numbers twice running, and a round varies its ones digits', () => {
-  const rng = seeded(12);
-  const state = E.createState();
-  let again = 0;
-  for (let r = 0; r < 300; r++) {
-    const last = Object.fromEntries(IDS.map((id) => [id, view(state, id, D).last]));
-    const { seen } = playRound(state, { day: D + r, rng }, sometimes(rng));
-    seen.forEach((q) => { if (last[q.catId] && last[q.catId].a + last[q.catId].b === q.sum && [last[q.catId].a, last[q.catId].b].includes(q.a)) again++; });
-    assert.equal(new Set(seen.map((q) => [q.top[0], q.bottom[0]].sort().join())).size, 6);
-  }
-  assert.equal(again, 0);
-});
-
-// ------------------------------------------------------------------ rounds
-
-test('the very first round: 3 and 3, opens with two without a 1, six new cats', () => {
-  const orders = new Set();
-  for (let seed = 1; seed <= 200; seed++) {
-    const { seen, types, first } = playRound(E.createState(), { day: D, rng: seeded(seed) }, always('solo'));
-    assert.ok(first);
-    assert.equal(types.filter(Boolean).length, 3);
-    assert.deepEqual(seen.map((q) => q.catId).sort(), ['c01', 'c02', 'c03', 'c05', 'c06', 'c07']);
-    orders.add(types.join());
-  }
-  assert.equal(orders.size, 4, 'all four possible orders appear');
-});
-
-test('later rounds: about 4 with a 1 and 2 without', () => {
-  const state = stateWith(allCats(() => resident()));
-  const rng = seeded(3);
-  const counts = {};
-  let total = 0;
-  for (let r = 0; r < 3000; r++) {
-    const n = playRound(state, { day: D, rng }, always('solo')).types.filter(Boolean).length;
-    counts[n] = (counts[n] || 0) + 1;
-    total += n;
-  }
-  assert.deepEqual(Object.keys(counts), ['3', '4', '5']);
-  assert.ok(counts[4] > 0.6 * 3000);
-  assert.ok(Math.abs(total / 3000 - 4) < 0.25);
-});
-
-test('the order gives little away: guessing from the round so far is hardly better than always saying "with a 1"', (t) => {
-  // The guesser is the best possible one: it has seen thousands of rounds and knows, for every beginning, what
-  // came next most often. Tested on rounds it has not seen.
-  const measure = (respond, seed) => {
-    const state = stateWith(allCats((i) => shy({ credits: 1 + (i % 4) })));
-    const rng = seeded(seed);
-    const rounds = [];
-    for (let r = 0; r < 8000; r++) {
-      const round = E.startRound(state, { day: D, rng });
-      const line = [];
-      for (let q; (q = E.nextQuestion(state, round, { day: D, rng })); ) {
-        const inputs = respond(q, rng);
-        inputs.forEach((x) => E.check(state, round, { ...x, day: D }));
-        line.push([q.carry, inputs.length > 1 ? '!' : '']); // it also remembers which ones went wrong
-      }
-      rounds.push(line);
-    }
-    const key = (line, i) => line.slice(0, i).map((x) => +x[0] + x[1]).join('');
-    const table = {};
-    rounds.slice(0, 5000).forEach((line) => line.forEach((x, i) => { (table[key(line, i) + '@' + i] ??= [0, 0])[+x[0]]++; }));
-    const right = [0, 0, 0, 0, 0, 0];
-    const lazy = [0, 0, 0, 0, 0, 0];
-    const test_ = rounds.slice(5000);
-    test_.forEach((line) => line.forEach((x, i) => {
-      const [no, yes] = table[key(line, i) + '@' + i] || [0, 1];
-      if ((yes >= no) === x[0]) right[i]++;
-      if (x[0]) lazy[i]++;
-    }));
-    const share = (a) => a.map((n) => n / test_.length);
-    const mean = (a) => a.reduce((s, n) => s + n, 0) / a.length;
-    return { best: share(right), bestMean: mean(share(right)), lazyMean: mean(share(lazy)), last: share(right)[5], lastLazy: share(lazy)[5] };
-  };
-  const report = (name, m) => t.diagnostic(`${name}: best guesser ${(100 * m.bestMean).toFixed(1)}% (by place ${m.best.map((x) => Math.round(100 * x)).join(' ')}), always "with a 1" ${(100 * m.lazyMean).toFixed(1)}%`);
-  const calm = measure(reply.solo, 5);
-  report('no mistakes', calm);
-  const shaky = measure((q, rng) => (rng() < 0.3 ? reply.helped(q) : reply.solo(q)), 6);
-  report('30% helped', shaky);
-  assert.ok(calm.bestMean - calm.lazyMean < 0.1, `gains ${(calm.bestMean - calm.lazyMean).toFixed(3)}`);
-  assert.ok(calm.last < 0.75, `the last place is guessed ${calm.last.toFixed(2)}`);
-  // A follow-up after help is a promise, so it can be foreseen by whoever knows the rule.
-  assert.ok(shaky.bestMean - shaky.lazyMean < 0.18, `gains ${(shaky.bestMean - shaky.lazyMean).toFixed(3)}`);
-});
-
-test('after a helped exercise the same type returns two places later, with a cat not used yet', (t) => {
-  let could = 0;
-  let did = 0;
-  for (let seed = 1; seed <= 4000; seed++) {
-    const rng = seeded(seed);
-    const at = seed % 5;
-    const state = stateWith(allCats((i) => shy({ credits: i % 5 })));
-    const { types } = playRound(state, { day: D, rng }, (q) => reply[q.index === at ? 'helped' : 'solo'](q));
-    if (at > 3) continue;
-    could++;
-    if (types[at + 2] === types[at]) did++;
-  }
-  t.diagnostic(`came back two places later in ${percent(did, could)} of the rounds`);
-  assert.ok(did / could > 0.97, percent(did, could));
-});
-
-test('with carrying switched off only exercises without a 1 appear, also from one moment to the next', () => {
-  for (let seed = 1; seed <= 50; seed++) {
-    const rng = seeded(seed);
-    const state = E.createState();
-    state.carries = false;
-    const first = playRound(state, { day: D, rng }, always('solo'));
-    assert.deepEqual(first.seen.map((q) => q.catId), ['c01', 'c02', 'c03', 'c04', 'c17', 'c18']);
-    for (let r = 1; r < 8; r++) playRound(state, { day: D + (r >> 1), rng }, sometimes(rng));
-    state.carries = true;
-    const { types, seen } = playRound(state, { day: D + 9, rng }, always('solo'));
-    assert.ok(types.filter(Boolean).length >= 3);
-    assert.equal(seen.find((q) => q.carry).catId, 'c05');
-  }
-  // The parent flips the switch while a round is open.
-  const state = stateWith(allCats(() => shy()));
-  const rng = seeded(1);
-  const round = E.startRound(state, { day: D, rng });
-  E.nextQuestion(state, round, { day: D, rng });
-  E.check(state, round, { ...reply.solo(round.current)[0], day: D });
-  state.carries = false;
-  for (let q; (q = E.nextQuestion(state, round, { day: D, rng })); ) {
-    assert.equal(q.carry, false);
-    E.check(state, round, { ...reply.solo(q)[0], day: D });
-  }
-  assert.equal(round.asked, 6);
-});
-
-test('repeats when fewer than six cats can come, never twice in a row', () => {
-  // Only possible in a damaged or future save, so the fallback is reached by using the cats up inside the round.
-  const state = stateWith(allCats(() => shy()));
-  state.carries = false;
-  const rng = seeded(4);
-  for (let r = 0; r < 200; r++) {
-    const round = E.startRound(state, { day: D, rng });
-    round.total = 20;
-    let prev = null;
-    const times = {};
-    for (let q; (q = E.nextQuestion(state, round, { day: D, rng })); ) {
-      assertLegal(q);
-      assert.notEqual(q.catId, prev);
-      prev = q.catId;
-      times[prev] = (times[prev] || 0) + 1;
-      E.check(state, round, { ...reply.solo(q)[0], day: D });
-    }
-    assert.ok(Math.max(...Object.values(times)) <= 5, 'visits are shared out');
-  }
-});
-
-test('a round never hangs, whatever the state, the clock, the answers or the randomness', () => {
-  const rng = seeded(99);
-  const states = {
-    fresh: () => E.createState(),
-    'all residents, nothing due': () => stateWith(allCats(() => resident({ dueDay: D + 5, earnDay: D + 5 }))),
-    'everything waiting': () => stateWith(allCats(() => resident({ waiting: true, dueDay: D }))),
-    'everything due': () => stateWith(allCats(() => shy({ dueDay: D - 9, earnDay: D - 9 }))),
-    'only plain': () => stateWith({ c01: shy(), c02: shy(), c03: shy(), c04: shy() }),
-    'only the last one': () => stateWith({ c20: shy({ waiting: true }) }),
-    'only carry': () => stateWith({ c05: resident(), c06: resident(), c07: resident() }),
-    'met but never unaided': () => stateWith(allCats(() => ({ stage: 'shy', seen: 2, credits: 0 }))),
-    'one met, first round left in the middle': () => stateWith({ c01: shy() }, { roundsPlayed: 0 }),
-    'random': () => stateWith(Object.fromEntries(IDS.filter(() => rng() < 0.5).map((id) => [id, {
-      seen: 1 + Math.floor(rng() * 9), credits: Math.floor(rng() * 7), waiting: rng() < 0.3, turn: Math.floor(rng() * 50),
-      dueDay: rng() < 0.2 ? null : D - 30 + Math.floor(rng() * 60), earnDay: rng() < 0.2 ? null : D - 30 + Math.floor(rng() * 60),
-    }])), { roundsPlayed: Math.floor(rng() * 3) }),
-  };
-  const days = [D, 0, -500, 1e9, D + 1, D - 1];
-  const luck = [rng, () => 0, () => 0.9999999, () => 0.5, undefined];
-  for (const name of Object.keys(states)) {
-    for (const carries of [true, false]) {
-      for (const day of days) {
-        for (const r of luck) {
-          for (const grade of GRADES.concat('mix')) {
-            const state = states[name]();
-            state.carries = carries;
-            const watch = newWatch();
-            for (let n = 0; n < 2; n++) playRound(state, { day, rng: r }, grade === 'mix' ? sometimes(rng) : always(grade), watch);
-          }
-        }
-      }
-    }
-  }
-  // No day at all, or nonsense.
-  for (const day of [undefined, null, NaN, 'today', 3.5]) {
-    const state = E.createState();
-    const round = E.startRound(state, { day });
-    for (let q; (q = E.nextQuestion(state, round, { day })); ) assert.equal(E.check(state, round, { ...reply.solo(q)[0], day }).status, 'solved');
-    assert.equal(round.asked, 6);
-    assert.deepEqual(E.migrate(copy(state)), state);
-  }
-  assert.equal(E.startRound(E.createState()).total, 6);
-});
-
-test('a round survives being saved and reopened, and one left in the middle keeps what was done', () => {
-  const rng = seeded(8);
-  let state = E.createState();
-  let round = E.startRound(state, { day: D, rng });
-  for (let n = 0; n < 4; n++) {
-    const q = E.nextQuestion(state, round, { day: D, rng });
-    if (n === 2) assert.equal(E.check(state, round, { digits: [q.result[0], 0], carry: false, day: D }).status, 'wrong');
-    round = copy(round);
-    state = E.migrate(copy(state));
-    assert.deepEqual(E.nextQuestion(state, round, { day: D, rng }), q);
-    const r = E.check(state, round, { ...reply.solo(q)[0], day: D });
-    assert.equal(r.grade, n === 2 ? 'helped' : 'solo');
-  }
-  const oranges = state.oranges;
-  const summary = E.finishRound(state, round, { day: D });
-  assert.deepEqual([summary.total, summary.bonus, state.oranges, state.roundsPlayed], [4, 0, oranges, 0]);
-  assert.equal(E.nextQuestion(state, round, { day: D, rng }), null);
-  assert.equal(E.progress(state, D).shy, 4);
-  assert.equal(E.nextQuestion(state, null, { day: D, rng }), null);
-  assert.equal(E.check(state, null, {}), null);
-});
-
-test('a question handed to the screens is a copy', () => {
-  const state = E.createState();
-  const round = E.startRound(state, { day: D, rng: seeded(1) });
-  const q = E.nextQuestion(state, round, { day: D, rng: seeded(1) });
-  const kept = copy(q);
-  q.result[0] = 99;
-  q.top.length = 0;
-  q.catId = 'c20';
-  assert.deepEqual(E.nextQuestion(state, round, { day: D, rng: seeded(1) }), kept);
 });
 
 // ------------------------------------------------------------------ checking
@@ -521,17 +431,17 @@ test('slips: every exercise and every pair of digits agree with the table in the
       const [ta, tb] = [Math.floor(a / 10), Math.floor(b / 10)];
       const s = oa + ob;
       const tt = ta + tb;
-      const right = [(a + b) % 10, Math.floor((a + b) / 10)];
-      const q = { catId: 'c05', a, b, sum: a + b, top: [oa, ta || null], bottom: [ob, tb || null], result: right, carry: s >= 10 };
+      const want = [(a + b) % 10, Math.floor((a + b) / 10)];
+      const q = { catId: 'c05', a, b, sum: a + b, size: 2, top: [oa, ta || null], bottom: [ob, tb || null], result: want, marks: [s >= 10], carry: s >= 10 };
       for (let typed = 0; typed < 100; typed++) {
         const [o, d] = [typed % 10, Math.floor(typed / 10)];
-        if (o === right[0] && d === right[1]) continue;
+        if (o === want[0] && d === want[1]) continue;
         const rules = [
-          ['forgot', s >= 10 && o === right[0] && d === tt],
+          ['forgot', s >= 10 && o === want[0] && d === tt],
           ['both', s >= 10 && o === 1 && d === s % 10],
-          ['mirrored', o === right[1] && d === right[0]],
+          ['mirrored', o === want[1] && d === want[0]],
           ['swapped', s >= 10 && o === 1 && s % 10 !== 1],
-          ['ones', o !== right[0]],
+          ['ones', o !== want[0]],
           ['extra', s < 10 && d === tt + 1],
           ['tens', true],
         ];
@@ -541,7 +451,7 @@ test('slips: every exercise and every pair of digits agree with the table in the
           round.open = { tries: 0, reminded: false, slip: null };
           const r = E.check(state, round, { digits: [o, d], carry, day: D });
           if (r.slip !== expected || r.status !== 'wrong') assert.fail(`${a} + ${b}, typed ${d}${o}: ${r.slip}, not ${expected}`);
-          const wipe = o !== right[0] ? 'ones,tens' : expected === 'extra' && carry ? 'tens,carry' : 'tens';
+          const wipe = o !== want[0] ? 'ones,tens' : expected === 'extra' && carry ? 'tens,carry' : 'tens';
           if (r.wrong.join() !== wipe) assert.fail(`${a} + ${b}, typed ${d}${o}: wipes ${r.wrong}`);
           if (r.ones.x !== oa || r.ones.y !== ob || r.ones.sum !== s || r.tens.x !== ta || r.tens.y !== tb || r.tens.sum !== tt) assert.fail('columns');
           seen[expected] = (seen[expected] || 0) + 1;
@@ -607,15 +517,6 @@ test('an empty cell is not a zero, and digits may arrive as text', () => {
 
 // ------------------------------------------------------------------ memory over days
 
-/** Solve one exercise with exactly this cat. */
-function visit(state, id, day, grade) {
-  const { round } = open(CAT[id].carry ? 47 : 23, CAT[id].carry ? 38 : 45, id, state);
-  let r;
-  reply[grade](round.current).forEach((x) => { r = E.check(state, round, { ...x, day }); });
-  assert.equal(r.grade, grade);
-  return r;
-}
-
 test('three unaided days bring a cat into the orchard, and the gaps are 1, 2, 5, 10, 20, 20', () => {
   const s = E.createState();
   const first = visit(s, 'c05', D, 'solo');
@@ -672,116 +573,229 @@ test('a tablet clock that jumped to the future and back does not lock a cat out'
   }
 });
 
-// ------------------------------------------------------------------ simulated children
+// ------------------------------------------------------------------ three digits
 
-/**
- * Each slip has its own chance at the first try. After a message the child looks again, and `fix` is how often that
- * helps. `learn` below 1 makes slips rarer with every exercise.
- */
-function makeChild(rng, { sum20 = 0.03, sum10 = 0.01, forget = 0.03, tens = 0.01, extra = 0.01, fix = 0.8, learn = 0.99 } = {}) {
-  let k = 1;
-  return (q) => {
-    const attempt = (again) => {
-      const hit = (p) => rng() < p * k * (again ? 1 - fix : 1);
-      let s = q.top[0] + q.bottom[0];
-      let t = (q.top[1] || 0) + (q.bottom[1] || 0);
-      if (hit(s >= 10 ? sum20 : sum10)) s += rng() < 0.5 ? 1 : -1;
-      let carry = s >= 10;
-      if (carry && !hit(forget)) t++;
-      else if (carry) { carry = false; if (rng() < 0.4) t++; } // added it in the head, only did not write it
-      else if (hit(extra)) { carry = true; if (rng() < 0.5) t++; }
-      if (hit(tens)) t++;
-      return { digits: [s % 10, t % 10], carry };
-    };
-    // At the third miss the answer is there to copy. If only the 1 is missing, it is written when asked for.
-    const tries = [attempt(false), attempt(true), attempt(true)];
-    k *= learn;
-    return tries.flatMap((x) => (x.digits.join() === q.result.join() && q.carry && !x.carry ? [x, { ...x, carry: true }] : [x]))
-      .filter((x, i, all) => all.slice(0, i).every((y) => y.digits.join() !== q.result.join() || y.carry !== q.carry && q.carry));
+test('slips, three digits: every answer to many exercises of each kind, with and without each 1', (t) => {
+  /** The table of the spec, written out by hand and apart from the engine. */
+  const table = (a, b, d) => {
+    const [oa, ta, ha] = [a % 10, Math.floor(a / 10) % 10, Math.floor(a / 100)];
+    const [ob, tb, hb] = [b % 10, Math.floor(b / 10) % 10, Math.floor(b / 100)];
+    const s = oa + ob;
+    const c1 = s >= 10 ? 1 : 0;
+    const tt = ta + tb + c1;
+    const c2 = tt >= 10 ? 1 : 0;
+    const h = ha + hb + c2;
+    const r = [s % 10, tt % 10, h];
+    const k = d[0] !== r[0] ? 0 : d[1] !== r[1] ? 1 : 2;
+    const rules = [
+      ['forgot', k, (k === 1 && c1 && d[1] === (ta + tb) % 10) || (k === 2 && c2 && d[2] === ha + hb)],
+      ['both', 0, k === 0 && s >= 10 && d[0] === 1 && d[1] === s % 10],
+      ['both', 1, k === 1 && tt >= 10 && d[1] === 1 && d[2] === tt % 10],
+      ['both', 0, k === 1 && s === 11 && d[0] === 1 && d[1] === 1], // 11 typed straight through: its first digit is right
+      ['both', 1, k === 2 && tt === 11 && d[1] === 1 && d[2] === 1],
+      ['mirrored', k, d[0] === r[2] && d[1] === r[1] && d[2] === r[0]],
+      ['swapped', k, (k === 0 && s >= 10 && d[0] === 1) || (k === 1 && tt >= 10 && d[1] === 1)],
+      ['ones', 0, k === 0],
+      ['extra', k, (k === 1 && !c1 && d[1] === (tt + 1) % 10) || (k === 2 && !c2 && d[2] === h + 1)],
+      ['tens', 1, k === 1],
+      ['hundreds', 2, true],
+    ];
+    const [slip, place] = rules.find((x) => x[2]);
+    return { slip, place, k, columns: [{ x: oa, y: ob, one: 0, sum: s }, { x: ta, y: tb, one: c1, sum: tt }, { x: ha, y: hb, one: c2, sum: h }] };
   };
-}
-
-function simulate({ child, days, seed, rounds = 1, every = 1 }) {
-  const rng = seeded(seed);
-  const respond = makeChild(seeded(seed + 1000), child);
-  const watch = newWatch();
-  let state = E.createState();
-  const metAt = {};
-  const settledAt = {};
-  let dry = 0; // rounds in a row that brought nobody new and settled nobody, before all had settled
-  let longestDry = 0;
-  for (let d = 0; d < days; d += every) {
-    for (let r = 0; r < rounds; r++) {
-      const { summary } = playRound(state, { day: D + d, rng }, respond, watch);
-      summary.met.forEach((id) => { metAt[id] = d + 1; });
-      const before = Object.keys(settledAt).length;
-      summary.settled.forEach((id) => { settledAt[id] = d + 1; });
-      dry = summary.met.length + summary.settled.length || before === 20 ? 0 : dry + 1;
-      longestDry = Math.max(longestDry, dry);
-      state = E.migrate(copy(state)); // as if the app was closed and reopened
+  const { round, state } = open(247, 385, 'c29');
+  const rng = seeded(31);
+  const seen = {};
+  let n = 0;
+  for (const id of ['c21', 'c23', 'c26', 'c29', 'c31']) {
+    const from = stateWith({ [id]: shy({ waiting: true }) }, { big: 'on' });
+    for (let e = 0; e < 60; e++) {
+      const r = E.startRound(from, { day: D, rng });
+      r.sizes[0] = true;
+      let q;
+      for (let guard = 0; (q = E.nextQuestion(from, r, { day: D, rng })).marks.join() !== CAT[id].marks.join() || q.size === 2; guard++) {
+        assert.ok(guard < 500);
+        r.current = null;
+      }
+      for (let answer = 0; answer < 1000; answer++) {
+        const d = digits(answer + 1000, 3).map(Number);
+        if (d.join() === q.result.join()) continue;
+        const want = table(q.a, q.b, d);
+        for (let w = 0; w < 4; w++) {
+          const marks = [w % 2 === 1, w > 1];
+          round.current = q;
+          round.open = { tries: 0, reminded: false, slip: null };
+          const got = E.check(state, round, { digits: d, marks, day: D });
+          const label = `${q.a} + ${q.b}, typed ${answer}, marks ${marks}`;
+          if (got.status !== 'wrong' || got.slip !== want.slip || got.place !== want.place) assert.fail(`${label}: ${got.slip} in ${got.place}, not ${want.slip} in ${want.place}`);
+          if (got.wrongCells.join() !== [0, 1, 2].slice(want.k).join()) assert.fail(`${label}: wipes ${got.wrongCells}`);
+          if (got.wrongMarks.join() !== (want.slip === 'extra' && marks[want.k - 1] ? String(want.k - 1) : '')) assert.fail(`${label}: wipes marks ${got.wrongMarks}`);
+          if (JSON.stringify(got.columns) !== JSON.stringify(want.columns)) assert.fail(`${label}: columns`);
+          if ('wrong' in got || 'ones' in got || 'tens' in got) assert.fail('old names are for two digits only');
+          seen[want.slip + want.place] = (seen[want.slip + want.place] || 0) + 1;
+          n++;
+        }
+      }
     }
   }
-  const by = (at, day) => Object.values(at).filter((d) => d <= day).length;
-  const all = (at) => (Object.keys(at).length === 20 ? Math.max(...Object.values(at)) : Infinity);
-  const graded = watch.rounds.flatMap((r) => r.seen);
-  return {
-    state, watch, longestDry,
-    met: (day) => by(metAt, day), settled: (day) => by(settledAt, day),
-    allMet: all(metAt), allSettled: all(settledAt), firstSettled: Math.min(...Object.values(settledAt)),
-    solo: graded.filter((q) => q.grade === 'solo').length / graded.length,
-  };
-}
-
-const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
-const median = (list) => list.slice().sort((x, y) => x - y)[Math.floor(list.length / 2)];
-const KIDS = {
-  'accurate, 1 round a day': { days: 60 },
-  'accurate, 2 rounds a day': { days: 60, rounds: 2 },
-  'accurate, 5 rounds a day': { days: 28, rounds: 5 },
-  'forgets the 1 half the time, 1 a day': { days: 90, child: { forget: 0.5, learn: 1 } },
-  'weak at adding to 20, 1 a day': { days: 90, child: { sum20: 0.35, sum10: 0.05, forget: 0.15, fix: 0.6, learn: 1 } },
-  'once a week, 2 rounds': { days: 120, rounds: 2, every: 7 },
-  'once a week, 1 round': { days: 180, every: 7 },
-  'nearly everything is hard, 1 a day': { days: 60, child: { sum20: 0.7, sum10: 0.3, forget: 0.5, tens: 0.2, fix: 0.4, learn: 1 } },
-};
-
-test('sim: whole weeks of play for several children', (t) => {
-  const runs = {};
-  for (const name of Object.keys(KIDS)) {
-    const list = (runs[name] = SEEDS.map((seed) => simulate({ ...KIDS[name], seed })));
-    const mid = (f) => median(list.map(f));
-    const at = [1, 3, 7, 14, 28, 56].filter((d) => d <= KIDS[name].days);
-    t.diagnostic(`${name}: ${Math.round(100 * mid((s) => s.solo))}% unaided | met/residents by day ${at.map((d) => `${d}: ${mid((s) => s.met(d))}/${mid((s) => s.settled(d))}`).join(', ')}`
-      + ` | all met day ${mid((s) => s.allMet)}, all residents day ${mid((s) => s.allSettled)}, longest dry spell ${Math.max(...list.map((s) => s.longestDry))} rounds`);
-  }
-  for (const s of Object.values(runs).flat()) {
-    assert.ok(s.allSettled > 3, 'nobody finishes in three days');
-    assert.ok(s.met(1) >= 6);
-    assert.ok(s.settled(60) >= 1, 'everybody gets residents');
-  }
-  runs['accurate, 1 round a day'].forEach((s) => assert.ok(s.allSettled <= 24 && s.longestDry <= 4));
-  runs['accurate, 2 rounds a day'].forEach((s) => assert.ok(s.allSettled <= 14));
-  runs['forgets the 1 half the time, 1 a day'].forEach((s) => assert.ok(s.met(21) === 20 && s.settled(28) >= 8));
-  runs['weak at adding to 20, 1 a day'].forEach((s) => assert.ok(s.met(21) === 20 && s.settled(28) >= 8));
-  runs['once a week, 2 rounds'].forEach((s) => assert.ok(s.settled(29) >= 6 && s.met(29) >= 12));
-  runs['nearly everything is hard, 1 a day'].forEach((s) => assert.ok(s.met(21) === 20 && s.settled(60) >= 4));
+  assert.deepEqual(state, E.createState());
+  assert.deepEqual(Object.keys(seen).sort(), ['both0', 'both1', 'extra1', 'extra2', 'forgot1', 'forgot2', 'hundreds2', 'mirrored0', 'ones0', 'swapped0', 'swapped1', 'tens1']);
+  t.diagnostic(`${n} wrong answers of 300 exercises classified`);
 });
 
-test('sim: the parent screen can tell the children apart', (t) => {
-  const after = (name, seed) => E.insight(simulate({ ...KIDS[name], days: 20, seed }).state);
-  let flagged = 0;
-  for (const seed of SEEDS) {
-    const weak = after('weak at adding to 20, 1 a day', seed);
-    if (weak.ones.missed >= weak.ones.asked / 4) flagged++;
-    const forgets = after('forgets the 1 half the time, 1 a day', seed);
-    assert.equal(forgets.slips[0].slip, 'forgot');
-    assert.ok(forgets.ones.missed < forgets.ones.asked / 4);
-    const good = after('accurate, 1 round a day', seed);
-    assert.ok(good.solo >= 0.85 * good.asked);
-    assert.ok(good.ones.missed < good.ones.asked / 4);
-  }
-  t.diagnostic(`the note about adding to 20 would show for ${flagged} of ${SEEDS.length} children who miss a third of those sums`);
-  assert.ok(flagged >= SEEDS.length / 2);
+test('slips, three digits: the examples a teacher would recognise', () => {
+  const slip = (a, b, answer, ones) => {
+    const r = open(a, b, 'c29').write(answer, ones);
+    return `${r.slip} in ${r.place}, wipes ${r.wrongCells.join('')}${r.wrongMarks.length ? ' and 1 number ' + r.wrongMarks : ''}`;
+  };
+  assert.equal(slip(247, 385, '622', '10'), 'forgot in 1, wipes 12'); // the 1 above the tens was not added
+  assert.equal(slip(247, 385, '532', '01'), 'forgot in 2, wipes 2');
+  assert.equal(slip(247, 358, '595', '01'), 'forgot in 1, wipes 12'); // 4 + 5 = 9, and nothing reaches the hundreds
+  assert.equal(slip(247, 385, '651', '01'), 'swapped in 0, wipes 012');
+  assert.equal(slip(247, 385, '612', '01'), 'swapped in 1, wipes 12');
+  assert.equal(slip(247, 385, '312', '01'), 'both in 1, wipes 12'); // 13 typed straight through
+  assert.equal(slip(247, 385, '521', '00'), 'both in 0, wipes 012');
+  assert.equal(slip(247, 385, '236', '11'), 'mirrored in 0, wipes 012');
+  assert.equal(slip(247, 385, '633', '11'), 'ones in 0, wipes 012');
+  assert.equal(slip(243, 325, '578', '01'), 'extra in 1, wipes 12 and 1 number 0');
+  assert.equal(slip(243, 325, '578', '00'), 'extra in 1, wipes 12');
+  assert.equal(slip(243, 325, '668', '10'), 'extra in 2, wipes 2 and 1 number 1');
+  assert.equal(slip(243, 325, '668', '01'), 'extra in 2, wipes 2'); // the stray 1 is above the tens: not what went wrong here
+  assert.equal(slip(247, 385, '662', '11'), 'tens in 1, wipes 12');
+  assert.equal(slip(247, 385, '732', '11'), 'hundreds in 2, wipes 2');
+  assert.equal(slip(247, 385, '_32', '11'), 'hundreds in 2, wipes 2');
+  assert.equal(slip(247, 85, '232', '01'), 'forgot in 2, wipes 2'); // the hundreds hold one digit
+});
+
+test('grades and 1s, three digits', () => {
+  const run = (a, b, ...checks) => {
+    const x = open(a, b, 'c29');
+    return checks.map((c) => {
+      const r = x.write(...c);
+      if (r.status === 'needsOne') return 'needs ' + r.missing;
+      return r.status === 'wrong' ? 'wrong' : `${r.grade} ${r.oranges}${r.extraOne ? ' extra ' + r.extraMarks : ''}`;
+    }).join(', ');
+  };
+  assert.equal(run(247, 385, ['632', '11']), 'solo 4');
+  assert.equal(run(247, 385, ['632', '00'], ['632', '11']), 'needs 0,1, reminded 3');
+  assert.equal(run(247, 385, ['632', '00'], ['632', '01'], ['632', '10'], ['632', '11']), 'needs 0,1, needs 1, needs 0, reminded 3');
+  assert.equal(run(247, 385, ['632', '10'], ['622', '11'], ['632', '11']), 'needs 0, wrong, helped 2');
+  assert.equal(run(243, 325, ['568', '00']), 'solo 4');
+  assert.equal(run(243, 325, ['568', '01']), 'reminded 3 extra 0');
+  assert.equal(run(243, 325, ['568', '11']), 'reminded 3 extra 0,1');
+  assert.equal(run(247, 325, ['572', '10'], ['572', '11']), 'needs 0, reminded 3 extra 1'); // one missing and one too many
+  assert.equal(run(247, 325, ['572', '10'], ['572', '01']), 'needs 0, reminded 3');
+  assert.equal(run(263, 375, ['638', '01'], ['638', '10']), 'needs 1, reminded 3');
+  assert.equal(run(263, 375, ['738', '10'], ['638', '10']), 'wrong, helped 2');
+});
+
+// ------------------------------------------------------------------ when the big ones open
+
+/** `recent` from a line such as '+++-+': solo or not, all exercises with a 1; a space starts a new day. */
+const practice = (line, over = {}) => {
+  let day = D;
+  const recent = [];
+  [...line].forEach((x) => {
+    if (x === ' ') day++;
+    else recent.push({ day, catId: x === '.' ? 'c01' : 'c05', grade: x === '+' || x === '.' ? 'solo' : x === 'r' ? 'reminded' : 'helped', slip: null });
+  });
+  return E.migrate({ recent, roundsPlayed: 9, ...over });
+};
+
+test('the big ones open after 9 unaided of the last 12 with a 1, on 2 different days, and stay open', () => {
+  const opens = (line) => E.bigIsOpen(practice(line));
+  assert.equal(E.bigIsOpen(E.createState()), false);
+  assert.equal(opens('+++++++++ '), false, 'one day');
+  assert.equal(opens('++++++++ +'), true);
+  assert.equal(opens('++++++++ .......'), false, 'exercises without a 1 do not count, for the days either');
+  assert.equal(opens('+++++ +++'), false, 'only 8');
+  assert.equal(opens('------ ++++++ +++'), true);
+  assert.equal(opens('------ ++++++ ++'), false);
+  assert.equal(opens('+++++++++ +-r-'), true);
+  assert.equal(opens('+++++++++ ----'), false);
+  assert.equal(opens('+ ++++++++++++'), false, 'the first day is out of the last 12');
+
+  // It happens in the middle of play, and nothing closes it again but the parent.
+  const s = practice('++++ ++++');
+  assert.deepEqual([s.bigOpened, s.bigNews], [false, null]);
+  visit(s, 'c06', D + 1, 'solo');
+  assert.deepEqual([s.bigOpened, s.bigNews, E.bigIsOpen(s)], [true, true, true]);
+  s.bigNews = false; // the child was told
+  for (let i = 0; i < 12; i++) visit(s, 'c07', D + 2, 'helped');
+  assert.deepEqual([E.bigIsOpen(s), s.bigNews], [true, false]);
+  s.big = 'off';
+  assert.equal(E.bigIsOpen(s), false);
+  s.big = 'auto';
+  assert.equal(E.bigIsOpen(s), true);
+  s.carries = false;
+  assert.equal(E.bigIsOpen(s), false);
+  s.carries = true;
+  assert.deepEqual([E.bigIsOpen(s), s.bigNews], [true, false], 'told once is enough');
+});
+
+test('the parent can open and close them, and the child hears of it at the right time', () => {
+  const s = E.createState();
+  s.big = 'on';
+  assert.deepEqual([E.bigIsOpen(s), s.bigNews, s.bigOpened], [true, true, false]);
+  s.big = 'off'; // changed their mind before the child saw anything
+  assert.deepEqual([E.bigIsOpen(s), s.bigNews], [false, null]);
+  s.big = 'on';
+  E.activeCats(s);
+  assert.equal(s.bigNews, true, 'any look at the cats notices the switch');
+  s.bigNews = false;
+  s.big = 'auto'; // back to "when ready"
+  assert.deepEqual([E.bigIsOpen(s), s.bigNews], [false, false]);
+
+  // With 1s switched off they wait, whatever the switch says.
+  const none = E.createState();
+  Object.assign(none, { big: 'on', carries: false });
+  assert.deepEqual([E.bigIsOpen(none), none.bigNews], [false, null]);
+});
+
+test('while closed the new cats do not exist, but whoever was met stays', () => {
+  const s = stateWith(allCats(() => resident()));
+  assert.deepEqual(E.activeCats(s).map((c) => c.id), SMALL);
+  assert.deepEqual(E.progress(s, D), { total: 20, hidden: 0, shy: 0, residents: 20, waiting: 0, percent: 100 });
+  s.big = 'on';
+  assert.deepEqual(E.activeCats(s).map((c) => c.id), IDS);
+  assert.deepEqual(E.progress(s, D), { total: 32, hidden: 12, shy: 0, residents: 20, waiting: 0, percent: 63 });
+  visit(s, 'c23', D, 'solo');
+  visit(s, 'c23', D, 'helped');
+  s.big = 'off';
+  assert.deepEqual(E.activeCats(s).map((c) => c.id), SMALL.concat('c23'));
+  assert.deepEqual(E.progress(s, D), { total: 21, hidden: 0, shy: 1, residents: 20, waiting: 1, percent: 98 });
+  s.oranges = 50;
+  E.buy(s, 'straw-hat');
+  assert.equal(E.dress(s, 'c23', 'straw-hat'), true);
+  assert.equal(E.dress(s, 'c24', 'straw-hat'), false);
+});
+
+test('insight keeps the two sizes apart', () => {
+  const s = E.createState();
+  const add = (n, catId, grade, slip = null) => { for (let i = 0; i < n; i++) s.recent.push({ day: D, catId, grade, slip }); };
+  add(30, 'c05', 'solo');
+  add(20, 'c01', 'solo');
+  const before = E.insight(s);
+  add(3, 'c21', 'solo');
+  add(9, 'c23', 'helped', 'ones');
+  add(7, 'c26', 'helped', 'hundreds');
+  add(4, 'c29', 'reminded');
+  add(5, 'c31', 'helped', 'forgot');
+  assert.deepEqual(E.insight(s), before, 'today\'s page does not notice them');
+  assert.deepEqual(E.insight(s, 2), before);
+  assert.deepEqual(E.insight(s, 3), {
+    asked: 28,
+    solo: 3,
+    kinds: [
+      { key: 'bigPlain', asked: 3, solo: 3, reminded: 0, helped: 0 },
+      { key: 'bigTens', asked: 9, solo: 0, reminded: 0, helped: 9 },
+      { key: 'bigHundreds', asked: 7, solo: 0, reminded: 0, helped: 7 },
+      { key: 'bigBoth', asked: 4, solo: 0, reminded: 4, helped: 0 },
+      { key: 'bigChain', asked: 5, solo: 0, reminded: 0, helped: 5 },
+    ],
+    slips: [{ slip: 'ones', count: 9 }, { slip: 'hundreds', count: 7 }, { slip: 'forgot', count: 5 }],
+    ones: { asked: 18, missed: 9 },
+  });
 });
 
 // ------------------------------------------------------------------ views, shop, saves
@@ -789,18 +803,19 @@ test('sim: the parent screen can tell the children apart', (t) => {
 test('views: catView, progress', () => {
   const s = stateWith({ c01: resident({ dueDay: D }), c05: shy({ waiting: true, last: { a: 47, b: 38, sum: 85 } }), c14: shy({ credits: 0, dueDay: null }) });
   assert.deepEqual(view(s, 'c05', D), {
-    id: 'c05', kind: 'carry', carry: true, variant: 4, stage: 'shy', credits: 1, waiting: true, due: false, seen: 1, last: { a: 47, b: 38, sum: 85 },
+    id: 'c05', kind: 'carry', size: 2, marks: [true], carry: true, variant: 4, stage: 'shy', credits: 1, waiting: true, due: false, seen: 1, last: { a: 47, b: 38, sum: 85 },
   });
   assert.deepEqual(view(s, 'c20', D), {
-    id: 'c20', kind: 'short', carry: true, variant: 19, stage: 'hidden', credits: 0, waiting: false, due: false, seen: 0, last: null,
+    id: 'c20', kind: 'short', size: 2, marks: [true], carry: true, variant: 19, stage: 'hidden', credits: 0, waiting: false, due: false, seen: 0, last: null,
   });
+  assert.deepEqual(view(s, 'c32', D).marks, [true, true]);
   assert.equal(view(s, 'c01', D).due, true);
-  assert.equal(E.catView(s, 'c21', D), null);
+  assert.equal(E.catView(s, 'c33', D), null);
   assert.equal(E.catView(s, 'toString', D), null);
   view(s, 'c05', D).last.a = 1;
   assert.equal(view(s, 'c05', D).last.a, 47);
-  assert.deepEqual(E.progress(s, D), { hidden: 17, shy: 2, residents: 1, waiting: 1, percent: 9 });
-  assert.deepEqual(E.progress(E.createState(), D), { hidden: 20, shy: 0, residents: 0, waiting: 0, percent: 0 });
+  assert.deepEqual(E.progress(s, D), { total: 20, hidden: 17, shy: 2, residents: 1, waiting: 1, percent: 9 });
+  assert.deepEqual(E.progress(E.createState(), D), { total: 20, hidden: 20, shy: 0, residents: 0, waiting: 0, percent: 0 });
   assert.equal(E.progress(stateWith(allCats(() => resident())), D).percent, 100);
 });
 
@@ -833,7 +848,7 @@ test('insight reads the last 40 exercises', () => {
   });
 });
 
-test('recent keeps 60 with the first slip, history adds up per day and keeps 60 days', () => {
+test('recent keeps 120 with the first slip, history adds up per day and keeps 60 days', () => {
   const x = open(47, 38);
   x.check(4, 8, true);
   x.check(5, 7, true);
@@ -842,11 +857,12 @@ test('recent keeps 60 with the first slip, history adds up per day and keeps 60 
   assert.deepEqual(x.state.recent, [{ day: D, catId: 'c05', grade: 'helped', slip: 'ones' }]);
 
   const state = E.createState();
+  state.big = 'off';
   const rng = seeded(1);
   const watch = newWatch();
   for (let d = 0; d < 65; d++) playRound(state, { day: D + d, rng }, always('solo'), watch);
   playRound(state, { day: D + 64, rng }, always('helped'), watch);
-  assert.equal(state.recent.length, 60);
+  assert.equal(state.recent.length, 120);
   assert.equal(state.history.length, 60);
   assert.deepEqual(state.history.at(-1), { day: D + 64, asked: 12, solo: 6 });
   assert.equal(state.history[0].day, D + 5);
@@ -879,295 +895,8 @@ test('shop', () => {
 test('createState has exactly the agreed shape', () => {
   assert.deepEqual(E.createState(), {
     version: 1, oranges: 0, owned: [], wear: {}, cats: {}, carries: true, introSeen: false, history: [], recent: [], roundsPlayed: 0,
+    big: 'auto', bigOpened: false, bigNews: null,
   });
-});
-
-test('migrate keeps a good state exactly', () => {
-  for (const seed of SEEDS) {
-    const { state } = simulate({ ...KIDS['weak at adding to 20, 1 a day'], days: 3 * seed, seed });
-    state.oranges = 500;
-    E.buy(state, 'treehouse');
-    E.buy(state, 'straw-hat');
-    E.dress(state, 'c05', 'straw-hat');
-    state.introSeen = true;
-    state.carries = false;
-    assert.deepEqual(E.migrate(copy(state)), state);
-    assert.equal(JSON.stringify(E.migrate(copy(state))), JSON.stringify(state));
-  }
-});
-
-test('a save written by a newer game keeps the parts this game does not know', () => {
-  const raw = copy(simulate({ days: 6, seed: 2 }).state);
-  Object.assign(raw, { version: 3, subtraction: { cats: { s01: { credits: 2 } } }, note: 'x', flag: false, nothing: null });
-  raw.cats.c21 = { stage: 'dragon', threeDigits: true };
-  raw.cats.c05.mood = 'sleepy';
-  raw.owned = ['treehouse', 'cape', 'straw-hat'];
-  raw.wear = { c05: 'cape', c21: 'straw-hat' };
-  raw.history[0].minutes = 7;
-  raw.recent[0].columns = 3;
-  raw.recent.push({ day: D + 6, catId: 'c21', grade: 'solo', slip: 'borrow' });
-  const s = E.migrate(copy(raw));
-  assert.deepEqual(s, raw);
-
-  const rng = seeded(4);
-  playRound(s, { day: D + 9, rng }, always('solo'));
-  const later = E.migrate(copy(s));
-  assert.deepEqual([later.subtraction, later.cats.c21, later.cats.c05.mood, later.owned, later.wear, later.nothing, later.version],
-    [raw.subtraction, raw.cats.c21, 'sleepy', raw.owned, raw.wear, null, 3]);
-  assert.equal(E.insight(later).kinds.reduce((n, k) => n + k.asked, 0), E.insight(later).asked);
-  assert.equal(E.progress(later, D).hidden + E.progress(later, D).shy + E.progress(later, D).residents, 20);
-});
-
-test('migrate survives garbage', () => {
-  const bomb = {};
-  Object.defineProperty(bomb, 'cats', { enumerable: true, get() { throw new Error('boom'); } });
-  const garbage = [
-    null, undefined, 42, NaN, '', 'hello', true, [], [1, 2], {}, () => 1, bomb, { version: 'two' },
-    { cats: null }, { cats: [] }, { cats: 'x' }, { cats: { c01: null, c02: 7, c03: [], c04: {} } },
-    { cats: { c01: { stage: 'dragon' }, c05: { stage: 'resident' }, c06: { stage: 'hidden', seen: 3 }, c07: { credits: 5 } } },
-    { cats: { c01: { stage: 'shy', credits: -5, dueDay: 'soon', earnDay: 1e999, seen: 1e999, turn: -4, last: { a: 5 } } } },
-    { cats: { c01: { stage: 'shy', last: { a: 47, b: 38, sum: 99 } }, c05: { stage: 'shy', last: 'x', waiting: 'yes', turn: 1e300 } } },
-    { oranges: -10, owned: 'cape', wear: [], history: {}, recent: 'x', roundsPlayed: 'many', carries: 'no', introSeen: 1 },
-    { oranges: '99', owned: ['shades', 'shades', '<b>', null, 7], wear: { c01: 'shades', c05: 'lanterns', zzz: 'shades' } },
-    { history: [null, 3, { day: 'x' }, { day: 5, asked: 2, solo: 9 }, { day: 5, asked: 1 }], recent: [null, { day: 1 }, { day: 1, catId: 'c05', grade: 'super' }, { day: 1, catId: 'c05', grade: 'solo', slip: 9 }] },
-    JSON.parse('{"__proto__":{"oranges":5},"cats":{"__proto__":{"stage":"resident"},"c01":{"__proto__":{"x":1},"stage":"shy"}},"wear":{"__proto__":"shades"}}'),
-  ];
-  garbage.forEach((raw, i) => {
-    const s = E.migrate(raw);
-    assert.ok(Number.isInteger(s.oranges) && s.oranges >= 0, `case ${i}`);
-    assert.deepEqual([typeof s.carries, typeof s.introSeen], ['boolean', 'boolean']);
-    IDS.forEach((id) => assert.ok(view(s, id, D).stage in RANK));
-    assert.ok(E.progress(s, D).percent >= 0 && E.insight(s).asked >= 0);
-    assert.deepEqual(E.migrate(copy(s)), s, `case ${i} settles`);
-    playRound(s, { day: D, rng: seeded(i + 1) }, always('solo'));
-  });
-  assert.deepEqual(E.migrate(null), E.createState());
-  assert.equal({}.oranges, undefined);
-  assert.equal({}.stage, undefined);
-  const repaired = E.migrate(garbage[17]);
-  assert.deepEqual(['c01', 'c05', 'c06', 'c07'].map((id) => view(repaired, id, D).stage), ['hidden', 'resident', 'shy', 'resident']);
-});
-
-test('migrate survives random damage to a real save', () => {
-  const good = JSON.stringify(simulate({ ...KIDS['weak at adding to 20, 1 a day'], days: 12, seed: 11 }).state);
-  const rng = seeded(77);
-  const junk = [null, -1, 1e12, 1e300, 0.5, 'x', '', [], {}, true, [null], { day: 1 }];
-  for (let i = 0; i < 2000; i++) {
-    const raw = JSON.parse(good);
-    for (let hits = 0; hits < 4; hits++) {
-      let node = raw;
-      let keys = Object.keys(node);
-      let key = keys[Math.floor(rng() * keys.length)];
-      while (rng() < 0.7 && node[key] && typeof node[key] === 'object' && Object.keys(node[key]).length) {
-        node = node[key];
-        keys = Object.keys(node);
-        key = keys[Math.floor(rng() * keys.length)];
-      }
-      if (rng() < 0.2) delete node[key];
-      else node[key] = copy(junk[Math.floor(rng() * junk.length)]);
-    }
-    const state = E.migrate(raw);
-    assert.deepEqual(E.migrate(copy(state)), state);
-    for (let n = 0; n < 2; n++) playRound(state, { day: D + 12, rng }, sometimes(rng));
-    assert.ok(Number.isFinite(state.oranges));
-    E.insight(state);
-  }
-});
-
-// ------------------------------------------------------------------ reading the finger
-
-// Marks are drawn in units of their own height, y downwards, then turned, sized, shaken and sampled like a finger.
-const RAD = Math.PI / 180;
-const arc = (cx, cy, rx, ry, from, to, n = 24) => Array.from({ length: n + 1 }, (_, i) => {
-  const a = (from + ((to - from) * i) / n) * RAD;
-  return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
-});
-const turn = (degrees) => (strokes) => strokes.map((s) => s.map(([x, y]) => { // positive: the top moves right
-  const a = degrees * RAD;
-  return [x * Math.cos(a) - (y - 0.5) * Math.sin(a), 0.5 + x * Math.sin(a) + (y - 0.5) * Math.cos(a)];
-}));
-
-function shapes(rng) {
-  const r = (lo, hi) => lo + (hi - lo) * rng();
-  const flagEnd = (len, angle) => [-len * Math.cos(angle * RAD), len * Math.sin(angle * RAD)];
-  const flag = () => flagEnd(r(0.18, 0.5), r(28, 65));
-  const footOf = () => { const w = r(0.25, 0.7); const k = r(0.3, 0.7); return [[-w * k, 1 + r(-0.03, 0.03)], [w * (1 - k), 1 + r(-0.03, 0.03)]]; };
-  const stem = [[0, 0], [0, 1]];
-  const lean = () => turn(r(-6, 24));
-  const seven = (bar = r(0.5, 0.8)) => { const tilt = r(-0.05, 0.05); return [[-bar, tilt], [0, 0], [-bar * r(0.15, 0.75), 1]]; };
-  return {
-    ones: {
-      straight: () => turn(r(-8, 8))([stem]),
-      'leaning right': () => turn(r(10, 40))([stem]),
-      'leaning left': () => turn(r(-40, -10))([stem]),
-      'with a flag': () => lean()([[flag(), ...stem]]),
-      'with a round flag': () => { const [x, y] = flagEnd(r(0.2, 0.42), r(30, 60)); return lean()([[[x, y], [x * 0.55, y * 0.42], [x * 0.2, y * 0.08], [0, 0.03], [0.01, 0.12], [0, 1]]]); },
-      'with a foot': () => turn(r(-8, 16))([stem, footOf()]),
-      'flag and foot': () => turn(r(-6, 14))([[flag(), ...stem], footOf()]),
-      'flag and foot, one stroke': () => { const [left, right] = footOf(); return turn(r(-6, 14))([[flag(), ...stem, left, right]]); },
-      wobbly: () => Object.assign(turn(r(-15, 25))([stem]), { wobble: r(0.03, 0.06) }),
-      bowed: () => { const b = r(-0.1, 0.1); return turn(r(-10, 25))([[0, 0.17, 0.33, 0.5, 0.67, 0.83, 1].map((y) => [b * 4 * y * (1 - y), y])]); },
-      'drawn upward': () => turn(r(-20, 35))([[[0, 1], [0, 0]]]),
-      'flag as its own stroke': () => { const [x, y] = flag(); return lean()([[[r(-0.05, 0.05), r(-0.05, 0.05)], [x, y]], stem]); },
-      'three strokes': () => { const [x, y] = flag(); return turn(r(-6, 14))([stem, [[x, y], [r(-0.05, 0.05), r(-0.04, 0.06)]], footOf()]); },
-      'line in two pieces': () => { const cut = r(0.35, 0.65); return turn(r(-10, 25))([[[0, 0], [0, cut]], [[r(-0.05, 0.05), cut + r(-0.1, 0.08)], [r(-0.05, 0.05), 1]]]); },
-      'gone over twice': () => turn(r(-10, 25))([[[0, 0], [r(-0.03, 0.03), 1], [r(-0.05, 0.05), r(0, 0.1)]].concat(rng() < 0.5 ? [[0, 1]] : [])]),
-    },
-    others: {
-      0: () => turn(r(-8, 15))([arc(0, 0.5, r(0.2, 0.42), 0.5, -90 + r(-30, 30), -450 + r(-25, 25))]),
-      '0, narrow': () => turn(r(-8, 15))([arc(0, 0.5, r(0.13, 0.2), 0.5, -90, -450 + r(-15, 25))]),
-      2: () => { const w = r(0.24, 0.34); return turn(r(-6, 8))([[...arc(0, w, w, w, 195, 375), [-w, 1], [w * r(1, 1.5), 1 + r(-0.04, 0.04)]]]); },
-      '2, like a Z': () => { const w = r(0.5, 0.75); return [[[0, r(0, 0.1)], [w, 0], [0, 1], [w * r(0.9, 1.2), 1]]]; },
-      3: () => turn(r(-8, 8))([[...arc(0, 0.25, r(0.24, 0.36), 0.25, 210, 450), ...arc(0, 0.75, r(0.28, 0.4), 0.25, 270, 500)]]),
-      '4, open': () => { const w = r(0.45, 0.65); return turn(r(-5, 10))([[[0.05, 0], [0, r(0.5, 0.65)], [w, r(0.52, 0.66)]], [[w * 0.7, r(0.05, 0.3)], [w * 0.7, 1]]]); },
-      '4, closed': () => { const w = r(0.45, 0.65); return turn(r(-5, 10))([[[w * 0.8, 1], [w * 0.8, 0], [0, 0.66], [w * 1.15, 0.67]]]); },
-      5: () => turn(r(-6, 10))([[[0.05, 0], [0, 0.42], ...arc(0.05, 0.7, r(0.3, 0.42), 0.3, -80, 140)], [[0.05, 0], [r(0.35, 0.5), 0]]]),
-      6: () => { const w = r(0.2, 0.3); return turn(r(-6, 10))([[[w * 1.6, 0], [w * 0.6, 0.2], [0.05, 0.5], ...arc(w, 0.72, w, 0.28, 180, -170)]]); },
-      7: () => turn(r(-6, 6))([seven()]),
-      '7, short bar (close to a 1)': () => turn(r(-6, 6))([seven(r(0.34, 0.5))]),
-      '7, crossed': () => { const s = seven(); const x = s[2][0] / 2; return [s, [[x - 0.22, 0.5], [x + 0.22, 0.48]]]; },
-      8: () => { const w = r(0.2, 0.3); return turn(r(-6, 10))([[...arc(0, 0.25, w, 0.25, -90, 90), ...arc(0, 0.75, w * 1.15, 0.25, -90, 270), ...arc(0, 0.25, w, 0.25, 90, 270)]]); },
-      9: () => { const w = r(0.2, 0.3); return turn(r(-6, 10))([[...arc(-w, 0.27, w, 0.27, 0, -360), [r(-0.1, 0.02), 1]]]); },
-      'level line': () => turn(r(75, 105))([stem]),
-      circle: () => [arc(0, 0.5, r(0.42, 0.55), 0.5, 0, r(330, 400))],
-      scribble: () => [Array.from({ length: 9 }, (_, i) => [(i % 2 ? 1 : 0) * r(0.4, 0.9), i / 8 + r(-0.15, 0.15)])],
-      plus: () => [stem, [[-r(0.3, 0.5), 0.5], [r(0.3, 0.5), 0.5]]],
-      'two lines': () => { const g = r(0.3, 0.5); return [stem, [[g, 0], [g, 1]]]; },
-    },
-  };
-}
-
-/** A finger on glass: `height` in px, starting at (left, top); unevenly timed points, tremble and a slow wobble. */
-function finger(strokes, { height, cx, cy, rng }) {
-  const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
-  const points = strokes.flat();
-  const mid = (k) => (Math.min(...points.map((p) => p[k])) + Math.max(...points.map((p) => p[k]))) / 2;
-  const tremble = 0.35 + 0.006 * height;
-  const wobble = (strokes.wobble || 0.012 * rng()) * height;
-  return strokes.map((s) => {
-    const phase = rng() * 7;
-    const rate = 0.05 + rng() * 0.06;
-    const pace = 1.5 + rng() * 9; // px between reports, changing along the way
-    const px = s.map(([x, y]) => ({ x: cx + (x - mid(0)) * height, y: cy + (y - mid(1)) * height }));
-    const out = [];
-    let run = 0;
-    const put = (x, y) => out.push({ x: x + tremble * gauss() + wobble * Math.sin(phase + run * rate * (90 / height)), y: y + tremble * gauss() });
-    put(px[0].x, px[0].y);
-    for (let i = 1; i < px.length; i++) {
-      const d = Math.hypot(px[i].x - px[i - 1].x, px[i].y - px[i - 1].y);
-      for (let at = 0; ;) {
-        const step = pace * (0.2 + 1.8 * rng());
-        at += step;
-        if (at >= d) break;
-        run += step;
-        put(px[i - 1].x + ((px[i].x - px[i - 1].x) * at) / d, px[i - 1].y + ((px[i].y - px[i - 1].y) * at) / d);
-      }
-      put(px[i].x, px[i].y);
-    }
-    return out;
-  });
-}
-
-const CELLS = [40, 60, 80, 100, 120];
-
-/** How often each result comes back for a shape, over all cell sizes. */
-function tally(make, seed, n = 160, place = (rng) => [0.5 + (rng() - 0.5) * 0.5, 0.5 + (rng() - 0.5) * 0.4]) {
-  const out = { one: 0, other: 0, misplaced: 0, none: 0, total: 0 };
-  CELLS.forEach((cell) => {
-    const rng = seeded(seed * 1000 + cell);
-    for (let i = 0; i < n; i++) {
-      const box = { x: 200 + rng() * 50, y: 100 + rng() * 50, w: cell, h: cell };
-      const [px, py] = place(rng);
-      const strokes = finger(make(rng), { height: cell * (0.45 + 0.6 * rng()), cx: box.x + px * cell, cy: box.y + py * cell, rng });
-      out[E.readStroke(strokes, box)]++;
-      out.total++;
-    }
-  });
-  return out;
-}
-
-test('a child\'s 1 is read in any honest form', (t) => {
-  Object.keys(shapes(seeded(1)).ones).forEach((name, i) => {
-    const got = tally((rng) => shapes(rng).ones[name](), i + 1);
-    t.diagnostic(`1 ${name}: accepted ${percent(got.one, got.total)}`);
-    assert.ok(got.one / got.total >= 0.97, `${name}: ${JSON.stringify(got)}`);
-  });
-});
-
-test('clearly different marks are not a 1', (t) => {
-  const lenient = { 7: 0.12, '7, short bar (close to a 1)': 1 }; // refusing a real 1 is much worse than taking a 7
-  const failed = [];
-  Object.keys(shapes(seeded(1)).others).forEach((name, i) => {
-    const got = tally((rng) => shapes(rng).others[name](), i + 50);
-    t.diagnostic(`${name}: accepted as a 1 ${percent(got.one, got.total)}`);
-    if (got.one / got.total > (lenient[name] || 0.04) || got.none) failed.push(`${name}: ${JSON.stringify(got)}`);
-  });
-  assert.deepEqual(failed, []);
-});
-
-test('taps and specks are nothing, and a stray touch beside a 1 is ignored', () => {
-  const rng = seeded(6);
-  CELLS.forEach((cell) => {
-    const box = { x: 50, y: 50, w: cell, h: cell };
-    for (let i = 0; i < 300; i++) {
-      const at = () => ({ x: 50 + cell * rng(), y: 50 + cell * rng() });
-      const tap = (n) => { const p = at(); return Array.from({ length: n }, () => ({ x: p.x + (rng() - 0.5) * 2.4, y: p.y + (rng() - 0.5) * 2.4 })); };
-      assert.equal(E.readStroke([tap(1)], box), 'none');
-      assert.equal(E.readStroke([tap(25)], box), 'none'); // a finger resting on the glass
-      assert.equal(E.readStroke([tap(3), tap(1), tap(9)], box), 'none');
-      const p = at();
-      assert.equal(E.readStroke([[p, { x: p.x + cell * 0.15 * rng(), y: p.y + cell * 0.15 * rng() }]], box), 'none');
-      const one = finger([[[0, 0], [0, 1]]], { height: cell * 0.8, cx: 50 + cell / 2, cy: 50 + cell / 2, rng });
-      assert.equal(E.readStroke([tap(4)].concat(one), box), 'one');
-    }
-  });
-});
-
-test('a 1 written elsewhere is misplaced, with some room for a loose hand', () => {
-  const box = { x: 100, y: 100, w: 80, h: 80 };
-  const at = (px, py) => E.readStroke([[{ x: 100 + 80 * px, y: 100 + 80 * (py - 0.35) }, { x: 100 + 80 * px, y: 100 + 80 * (py + 0.35) }]], box);
-  assert.equal(at(0.5, 0.5), 'one');
-  [[-0.3, 0.5], [1.3, 0.5], [0.5, -0.3], [0.5, 1.3], [-0.3, -0.3]].forEach(([x, y]) => assert.equal(at(x, y), 'one', `${x}, ${y}`));
-  [[-0.4, 0.5], [1.4, 0.5], [0.5, -0.4], [0.5, 1.4], [1.5, 0.5], [0.5, 3]].forEach(([x, y]) => assert.equal(at(x, y), 'misplaced', `${x}, ${y}`));
-  // Above the ones, a whole cell to the right: not the place for it.
-  Object.values(shapes(seeded(1)).ones).forEach((_, i) => {
-    const name = Object.keys(shapes(seeded(1)).ones)[i];
-    const got = tally((rng) => shapes(rng).ones[name](), i + 90, 60, () => [1.5, 0.5]);
-    assert.ok(got.misplaced / got.total >= 0.95, `${name}: ${JSON.stringify(got)}`);
-  });
-  // Something else in the wrong place is still something else.
-  assert.ok(tally((rng) => shapes(rng).others[0](), 5, 60, () => [1.5, 0.5]).other === 300);
-});
-
-test('the same 1 reads the same with few points, many points, or strokes in another order', () => {
-  const box = { x: 0, y: 0, w: 90, h: 90 };
-  const line = (n) => Array.from({ length: n }, (_, i) => ({ x: 50 - (10 * i) / (n - 1), y: 10 + (65 * i) / (n - 1) }));
-  [2, 3, 5, 20, 400].forEach((n) => assert.equal(E.readStroke([line(n)], box), 'one', `${n} points`));
-  const bunched = line(200).filter((_, i) => i < 60 || i % 40 === 0 || i === 199);
-  assert.equal(E.readStroke([bunched], box), 'one');
-  const parts = [[{ x: 45, y: 10 }, { x: 45, y: 80 }], [{ x: 25, y: 28 }, { x: 45, y: 10 }], [{ x: 30, y: 80 }, { x: 60, y: 80 }]];
-  [[0, 1, 2], [2, 1, 0], [1, 2, 0]].forEach((order) => assert.equal(E.readStroke(order.map((i) => parts[i]), box), 'one'));
-  assert.equal(E.readStroke(copy(parts).map((s) => s.reverse()), box), 'one');
-  // The screens may measure in notebook squares instead of pixels.
-  const small = (s) => s.map((p) => ({ x: 2 + p.x / 90, y: p.y / 90 }));
-  assert.equal(E.readStroke(parts.map(small), { x: 2, y: 0, w: 1, h: 1 }), 'one');
-  assert.equal(E.readStroke(parts.map(small), { x: 1, y: 0, w: 1, h: 1 }), 'misplaced');
-  assert.equal(E.readStroke([small([{ x: 10, y: 50 }, { x: 80, y: 50 }])], { x: 2, y: 0, w: 1, h: 1 }), 'other');
-});
-
-test('readStroke never throws and never hangs', () => {
-  const box = { x: 0, y: 0, w: 90, h: 90 };
-  const line = [{ x: 45, y: 10 }, { x: 45, y: 80 }];
-  for (const junk of [undefined, null, [], [[]], [null], 'x', 7, [[null]], [[{ x: NaN, y: 1 }]], [[{ x: 1 }]], [{}], [[{ x: Infinity, y: 0 }]]]) {
-    assert.equal(E.readStroke(junk, box), 'none');
-  }
-  for (const bad of [undefined, null, {}, 7, { x: 0, y: 0, w: 0, h: 0 }, { x: NaN, y: 0, w: 9, h: 9 }]) assert.equal(E.readStroke([line], bad), 'none');
-  assert.equal(E.readStroke([[null, line[0], { x: 'a', y: 2 }, line[1]]], box), 'one');
-  const rng = seeded(1);
-  const mess = Array.from({ length: 3 }, () => Array.from({ length: 20000 }, () => ({ x: rng() * 90, y: rng() * 90 })));
-  const before = process.hrtime.bigint();
-  assert.equal(E.readStroke(mess, box), 'other');
-  assert.ok(Number(process.hrtime.bigint() - before) / 1e6 < 400);
 });
 
 test('loads as a classic browser script and uses no clock or randomness of its own', () => {

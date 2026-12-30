@@ -9,9 +9,14 @@
  *   2. only accuracy counts, never speed (see `check`),
  *   3. a mistake is named by its likeliest reason, so the message can be about that (see `nameSlip`),
  *   4. a cat settles only after unaided work on separate days (see `record`),
- *   5. a child's own handwritten 1 is accepted in any honest form (see `readStroke`).
+ *   5. a child's own handwritten 1 is accepted in any honest form (see `readStroke`, `readMarks`).
  *
- * Digits and columns are always listed ones first: 47 is [7, 4].
+ * Digits and columns are always listed ones first: 47 is [7, 4]. So are the small 1s, the "marks": mark 0 is the
+ * one above the tens, mark 1 the one above the hundreds. Mark m is made in column m and goes into column m + 1.
+ *
+ * Exercises come in two sizes. Size 2 is two digits. Size 3, "big", joins once size 2 goes well (see `bigIsOpen`).
+ * As long as the big ones are closed, everything about size 2 is as it was before they existed, down to the
+ * order in which random numbers are drawn. Saves rely on nothing else, but children's progress was built on it.
  */
 (function (root, factory) {
   'use strict';
@@ -36,22 +41,41 @@
   const SHOW_AFTER = 3; // wrong checks until the 1 and the ones digit are shown faintly
   const SMALL_ON_TOP = 1 / 3; // `short`: how often the one-digit number is the upper one
 
+  const READY_OF = 12; // the big ones open when, of the last 12 two-digit exercises with a 1,
+  const READY_SOLO = 9; // at least 9 were unaided,
+  const READY_DAYS = 2; // on at least 2 different days
+  const BIG_START = 2; // big exercises in a round, until BIG_START_DONE of them were solved
+  const BIG_START_DONE = 4;
+  const BIG_PLACES = 3; // from then on
+  const BIG_MOST = 4; // and once BIG_MOST_MET big cats were met. The rest always stays two-digit
+  const BIG_MOST_MET = 8;
+  const SHORTER = 1 / 4; // how often a big exercise has a two-digit addend
+  const CARRY_SHARE = 2 / 3; // two-digit exercises with a 1, in a round of both sizes
+
   const CREDIT_GAPS = [1, 1, 2, 5, 10, 20]; // days until the next credit, indexed by credits (5+ = 20)
   const RESIDENT_CREDITS = 3;
   const ORANGES = { solo: 3, reminded: 2, helped: 1 };
+  const BIG_EXTRA = 1; // one more orange for a big one
   const FINISH_BONUS = 5;
   const HISTORY_DAYS = 60;
-  const RECENT_KEPT = 60;
+  const RECENT_KEPT = 120;
   const RECENT_READ = 40;
 
-  const KINDS = ['plain', 'carry', 'zero', 'short'];
-  const SLIPS = ['forgot', 'both', 'mirrored', 'swapped', 'ones', 'extra', 'tens'];
+  const KINDS = { 2: ['plain', 'carry', 'zero', 'short'], 3: ['bigPlain', 'bigTens', 'bigHundreds', 'bigBoth', 'bigChain'] };
+  const SLIPS = ['forgot', 'both', 'mirrored', 'swapped', 'ones', 'extra', 'tens', 'hundreds'];
 
   const CATS = [];
-  [['plain', false, 4], ['carry', true, 9], ['zero', true, 3], ['short', false, 2], ['short', true, 2]].forEach((group) => {
+  [
+    ['plain', [false], 4], ['carry', [true], 9], ['zero', [true], 3], ['short', [false], 2], ['short', [true], 2],
+    ['bigPlain', [false, false], 2], ['bigTens', [true, false], 3], ['bigHundreds', [false, true], 3],
+    ['bigBoth', [true, true], 2], ['bigChain', [true, true], 2],
+  ].forEach((group) => {
     for (let i = 0; i < group[2]; i++) {
       const n = CATS.length;
-      CATS.push(Object.freeze({ id: 'c' + (n < 9 ? '0' : '') + (n + 1), kind: group[0], carry: group[1], variant: n }));
+      const marks = Object.freeze(group[1].slice());
+      CATS.push(Object.freeze({
+        id: 'c' + (n < 9 ? '0' : '') + (n + 1), kind: group[0], size: marks.length + 1, marks, carry: marks.some(Boolean), variant: n,
+      }));
     }
   });
   Object.freeze(CATS);
@@ -91,16 +115,21 @@
 
   function rngFor(state, round, opts) {
     if (opts && typeof opts.rng === 'function') return opts.rng;
-    return fallbackRng(state.roundsPlayed * 101 + state.recent.length * 7 + (round ? round.asked : 0) + 1);
+    return fallbackRng(state.roundsPlayed * 101 + Math.min(60, state.recent.length) * 7 + (round ? round.asked : 0) + 1);
   }
 
   // ---------------------------------------------------------------- the exercises
 
-  const digitsOf = (n) => [n % 10, n >= 10 ? Math.floor(n / 10) : null];
+  /** Ones first, null where the number has no digit: digitsOf(52, 3) is [2, 5, null]. */
+  function digitsOf(n, size) {
+    const digits = [];
+    for (let left = n, i = 0; i < size; i++, left = Math.floor(left / 10)) digits.push(left > 0 ? left % 10 : null);
+    return digits;
+  }
 
   const unordered = (x, y) => Math.min(x, y) + '+' + Math.max(x, y);
 
-  /** Every exercise the game may ever show, {a: upper, b: lower}, by the sort of cat that brings it. */
+  /** Every two-digit exercise the game may ever show, {a: upper, b: lower}, by the sort of cat that brings it. */
   const EXERCISES = { plain: [], carry: [], zero: [], short: [], shortCarry: [] };
   const shelfOf = (cat) => (cat.kind === 'short' && cat.carry ? 'shortCarry' : cat.kind);
   (function fill() {
@@ -114,8 +143,61 @@
     }));
   })();
 
+  /** The pairs of digits that may stand in one column of a big exercise. `one`: a 1 comes in, `sends`: a 1 goes on. */
+  function pairsFor(test) {
+    const list = [];
+    for (let x = 1; x <= 9; x++) for (let y = 1; y <= 9; y++) if (test(x + y)) list.push([x, y]);
+    return list;
+  }
+  const BIG_COLUMNS = {};
+  CATS.filter((c) => c.size === 3).forEach((c) => {
+    const one = c.marks[0] ? 1 : 0;
+    const two = c.marks[1] ? 1 : 0;
+    BIG_COLUMNS[c.kind] = [
+      pairsFor((s) => (one ? s >= 10 : s <= 9)),
+      pairsFor((s) => (c.kind === 'bigChain' ? s === 9 : two ? s >= 10 : s + one <= 9)),
+      pairsFor((s) => s + two <= 9),
+    ];
+  });
+
+  /**
+   * New three-digit numbers for a cat. There are far too many to list, but every number below `size` stands for one
+   * exercise, so walking on from a random one reaches a good one soon, and can never hang.
+   */
+  function drawBig(cat, round, last, rng) {
+    const columns = BIG_COLUMNS[cat.kind].slice();
+    if (cat.kind !== 'bigPlain' && cat.kind !== 'bigChain' && rng() < SHORTER) {
+      const onTop = rng() < SMALL_ON_TOP;
+      columns[2] = [];
+      for (let d = 1; d + (cat.marks[1] ? 1 : 0) <= 9; d++) columns[2].push(onTop ? [0, d] : [d, 0]);
+    }
+    const size = columns.reduce((n, list) => n * list.length, 1);
+    const from = Math.min(size - 1, Math.floor(rng() * size));
+    const before = last ? unordered(last.a, last.b) : '';
+    const dull = (n) => n === 11 || n % 111 === 0;
+    let legal = null;
+    for (let k = 0; k < size; k++) {
+      let left = (from + k * 7919) % size; // a prime, so every exercise has its turn
+      const [ones, tens, hundreds] = columns.map((list) => {
+        const pair = list[left % list.length];
+        left = Math.floor(left / list.length);
+        return pair;
+      });
+      const a = ones[0] + 10 * tens[0] + 100 * hundreds[0];
+      const b = ones[1] + 10 * tens[1] + 100 * hundreds[1];
+      if (a === b || dull(a) || dull(b)) continue;
+      const x = { a, b, pair: unordered(a, b), ones: unordered(ones[0], ones[1]) };
+      if (round.shown.some((y) => y.pair === x.pair)) continue;
+      if (x.pair !== before && round.shown.every((y) => y.ones !== x.ones)) return x;
+      if (!legal) legal = x;
+      if (k > 500) break; // good enough
+    }
+    return legal;
+  }
+
   /** New numbers for a cat. Choosing from a complete list, so a tight rule can never make it hang. */
   function drawNumbers(cat, round, last, rng) {
+    if (cat.size === 3) return drawBig(cat, round, last, rng);
     let list = EXERCISES[shelfOf(cat)];
     if (cat.kind === 'short') {
       const smallOnTop = rng() < SMALL_ON_TOP;
@@ -156,6 +238,9 @@
       history: [],
       recent: [],
       roundsPlayed: 0,
+      big: 'auto', // three-digit exercises: 'auto' when ready, 'on', 'off'
+      bigOpened: false, // 'auto' has opened them, for good
+      bigNews: null, // null: never opened yet, true: the child was not told yet, false: told
     };
   }
 
@@ -181,7 +266,7 @@
     return into;
   }
 
-  function migrateRecord(raw) {
+  function migrateRecord(raw, size) {
     if (!isObject(raw)) return null;
     const rec = newRecord();
     rec.seen = count(raw.seen);
@@ -196,7 +281,7 @@
     rec.metDay = orNull(raw.metDay);
     rec.turn = isInt(raw.turn) ? count(raw.turn) : 0;
     const l = raw.last;
-    if (isObject(l) && isInt(l.a) && isInt(l.b) && l.a > 0 && l.b > 0 && l.sum === l.a + l.b && l.sum <= 99) {
+    if (isObject(l) && isInt(l.a) && isInt(l.b) && l.a > 0 && l.b > 0 && l.sum === l.a + l.b && l.sum < Math.pow(10, size)) {
       rec.last = { a: l.a, b: l.b, sum: l.sum };
     }
     return carryOver(rec, raw);
@@ -212,7 +297,7 @@
       if (isObject(raw.cats)) {
         Object.keys(raw.cats).forEach((id) => {
           if (id === '__proto__') return;
-          const rec = CAT[id] ? migrateRecord(raw.cats[id]) : isObject(raw.cats[id]) ? raw.cats[id] : null;
+          const rec = CAT[id] ? migrateRecord(raw.cats[id], CAT[id].size) : isObject(raw.cats[id]) ? raw.cats[id] : null;
           if (rec) state.cats[id] = rec;
         });
       }
@@ -243,6 +328,10 @@
           .map((e) => carryOver({ day: e.day, catId: e.catId, grade: e.grade, slip: typeof e.slip === 'string' ? e.slip : null }, e))
           .slice(-RECENT_KEPT);
       }
+      if (raw.big === 'on' || raw.big === 'off') state.big = raw.big;
+      state.bigOpened = raw.bigOpened === true;
+      if (typeof raw.bigNews === 'boolean') state.bigNews = raw.bigNews;
+      bigIsOpen(state); // a child who was ready before this version existed finds them open
       return carryOver(state, raw);
     } catch (e) {
       return createState();
@@ -252,6 +341,42 @@
   function trimHistory(state) {
     state.history.sort((x, y) => x.day - y.day);
     state.history = state.history.slice(-HISTORY_DAYS);
+  }
+
+  // ---------------------------------------------------------------- the big ones
+
+  function isReadyForBig(state) {
+    const last = state.recent.filter((e) => CAT[e.catId] && CAT[e.catId].size === 2 && CAT[e.catId].carry).slice(-READY_OF);
+    const days = last.map((e) => e.day);
+    return last.filter((e) => e.grade === 'solo').length >= READY_SOLO && days.filter((d, i) => days.indexOf(d) === i).length >= READY_DAYS;
+  }
+
+  /**
+   * Do three-digit exercises exist for this child now? The first time the answer is yes, that is written down too:
+   * the parent's switch is a plain field, so nobody else would notice.
+   */
+  function bigIsOpen(state) {
+    let open = false;
+    if (state.carries !== false && state.big !== 'off') {
+      if (state.big !== 'on' && !state.bigOpened) state.bigOpened = isReadyForBig(state);
+      open = state.big === 'on' || state.bigOpened;
+    }
+    if (open && state.bigNews !== false) state.bigNews = true;
+    if (!open && state.bigNews) state.bigNews = null; // closed again before the child heard of it
+    return open;
+  }
+
+  /** The cats that exist for this child now. Whoever was met stays, even if the big ones are closed again. */
+  function activeCats(state) {
+    const open = bigIsOpen(state);
+    return CATS.filter((c) => open || c.size === 2 || isMet(peek(state, c.id)));
+  }
+
+  /** How many places of the next round go to big exercises. */
+  function bigPlaces(state) {
+    const recs = CATS.filter((c) => c.size === 3).map((c) => peek(state, c.id));
+    if (recs.filter(isMet).length >= BIG_MOST_MET) return BIG_MOST;
+    return recs.reduce((n, rec) => n + rec.seen, 0) < BIG_START_DONE ? BIG_START : BIG_PLACES;
   }
 
   // ---------------------------------------------------------------- memory over days
@@ -287,18 +412,21 @@
   }, { run: 0, best: 0 }).best;
   const isMixed = (types) => types.some((t) => t !== types[0]);
 
-  /** Which places of the round need a 1 (true) and which do not. */
-  function makePlan(first, rng) {
-    const places = first ? FIRST_CARRY_PLACES : CARRY_PLACES;
+  /** All orders of a round with `places` times true in it, without long runs. */
+  function ordersOf(places) {
     const orders = [];
     for (let bits = 0; bits < 1 << ROUND_LENGTH; bits++) {
       const plan = [];
       for (let i = 0; i < ROUND_LENGTH; i++) plan.push(!!((bits >> i) & 1));
-      if (plan.filter(Boolean).length !== places || longestRun(plan) > LONGEST_RUN) continue;
-      if (first && (plan[0] || plan[1])) continue;
-      orders.push(plan);
+      if (plan.filter(Boolean).length === places && longestRun(plan) <= LONGEST_RUN) orders.push(plan);
     }
-    return pickFrom(orders, rng);
+    return orders;
+  }
+
+  /** A round of two digits: which places need a 1 (true) and which do not. */
+  function makePlan(first, rng) {
+    if (first) return pickFrom(ordersOf(FIRST_CARRY_PLACES).filter((plan) => !plan[0] && !plan[1]), rng);
+    return pickFrom(ordersOf(CARRY_PLACES), rng);
   }
 
   /** With exactly 4 and 2 every time, whoever counts knows the last one before reading it. So sometimes it switches. */
@@ -311,10 +439,11 @@
 
   /**
    * The exercise at place `i` needed help: let the same type return two places later. Either that place simply
-   * changes, or it trades with another one; whatever keeps the round mixed.
+   * changes, or it trades with another one; whatever keeps the round mixed. In a round of two digits the type is
+   * with or without a 1, in a round of both sizes it is the size (and `pickMarks` sees to the 1s).
    */
   function planFollowUp(round, i, rng) {
-    const plan = round.plan;
+    const plan = round.mixed ? round.sizes : round.plan;
     const type = plan[i];
     const spot = i + 2;
     if (spot >= plan.length || plan[spot] === type) return;
@@ -324,8 +453,52 @@
       if (k === spot || k === promised || plan[k] !== type) continue;
       options.push(plan.map((t, n) => (n === spot ? type : n === k ? !type : t)));
     }
+    if (round.mixed) {
+      const bigOnes = (p) => p.filter(Boolean).length;
+      const fine = options.filter((p) => longestRun(p) <= LONGEST_RUN && bigOnes(p) <= BIG_MOST && bigOnes(p) >= BIG_START);
+      const trades = fine.filter((p) => bigOnes(p) === bigOnes(plan)); // how many there are should stay
+      if (fine.length) round.sizes = pickFrom(trades.length ? trades : fine, rng);
+      return;
+    }
     const good = options.filter((p) => longestRun(p) <= LONGEST_RUN && isMixed(p.slice(i + 1)) && !(round.first && p[1]));
     if (good.length) round.plan = pickFrom(good, rng);
+  }
+
+  const sameMarks = (x, y) => x.length === y.length && x.every((m, i) => m === y[i]);
+
+  /** The possible 1s of an exercise, and how often each comes: as many shares as it has cats, so all cats get their turn. */
+  const PATTERNS = {
+    2: [{ marks: [true], share: CARRY_SHARE }, { marks: [false], share: 1 - CARRY_SHARE }],
+    3: [[false, false], [true, false], [false, true], [true, true]]
+      .map((marks) => ({ marks, share: CATS.filter((c) => sameMarks(c.marks, marks)).length })),
+  };
+
+  /**
+   * In a round of both sizes: which 1s does the next exercise need? Drawn anew each time, so that what came before
+   * and the 1 above the tens say next to nothing about the 1 above the hundreds.
+   */
+  function pickMarks(state, round, size, day, rng) {
+    const before = round.log.map((e) => CAT[e.catId]);
+    const i = before.length;
+    const free = CATS.filter((c) => c.size === size && !before.some((x) => x.id === c.id));
+    const known = free.filter((c) => isMet(peek(state, c.id)));
+    const hidden = free.filter((c) => !isMet(peek(state, c.id)) && isUnlocked(state, c));
+    // A round always has both, exercises with a 1 and without any. The last place makes up for what is missing.
+    const carries = before.map((c) => c.carry);
+    const fits = (p) => i < round.total - 1 || isMixed(carries.concat(p.marks.some(Boolean)));
+    const servedBy = (cats) => PATTERNS[size].filter((p) => fits(p) && cats.some((c) => sameMarks(c.marks, p.marks)));
+    let list = servedBy(mayMeetNew(state, round, day) ? known.concat(hidden) : known);
+    if (!list.length) list = servedBy(hidden);
+
+    const missed = i > 1 && round.log[i - 2].grade === 'helped' && before[i - 2].size === size ? before[i - 2].marks : null;
+    if (missed && list.some((p) => sameMarks(p.marks, missed))) return missed;
+
+    const lately = before.slice(-LONGEST_RUN).map((c) => c.marks[0]);
+    const varied = list.filter((p) => lately.length < LONGEST_RUN || isMixed(lately.concat(p.marks[0])));
+    if (varied.length) list = varied;
+
+    let x = rng() * list.reduce((sum, p) => sum + p.share, 0);
+    return (list.find((p) => (x -= p.share) < 0) || list[list.length - 1]).marks;
   }
 
   function startRound(state, opts) {
@@ -333,13 +506,16 @@
     const rng = rngFor(state, null, o);
     const met = CATS.filter((c) => isMet(peek(state, c.id))).length;
     const first = state.roundsPlayed === 0 && met < ROUND_LENGTH;
-    const plan = makePlan(first, rng);
+    const mixed = !first && bigIsOpen(state);
+    const plan = mixed ? [] : makePlan(first, rng);
     return {
       day: isInt(o.day) ? o.day : 0,
       total: ROUND_LENGTH,
       first, // the very first one is gentler
       asked: 0, // exercises already solved
       plan: state.carries === false ? plan.map(() => false) : plan,
+      mixed, // both sizes in it
+      sizes: mixed ? pickFrom(ordersOf(bigPlaces(state)), rng) : [], // true: a big one
       current: null, // the open exercise
       open: null, // what happened in it so far: {tries, reminded, slip}
       shown: [], // the exercises so far, as listed in EXERCISES
@@ -355,7 +531,16 @@
     const met = (kind) => CATS.filter((c) => c.kind === kind && isMet(peek(state, c.id))).length;
     if (cat.kind === 'short' && !cat.carry) return met('plain') >= PLAIN_BEFORE_SHORT;
     if (cat.kind === 'zero' || cat.kind === 'short') return met('carry') >= CARRY_BEFORE_REST;
+    if (cat.kind === 'bigHundreds') return met('bigTens') >= 2;
+    if (cat.kind === 'bigBoth') return met('bigHundreds') >= 2;
+    if (cat.kind === 'bigChain') return met('bigBoth') >= 1;
     return true;
+  }
+
+  /** Is there still room for a new cat in this round, and today? */
+  function mayMeetNew(state, round, day) {
+    return CATS.filter((c) => peek(state, c.id).metDay === day).length < NEW_CATS_A_DAY &&
+      round.log.filter((e) => e.isNew).length < (round.first ? NEW_CATS_FIRST : NEW_CATS);
   }
 
   /** Waiting cats first, then the most overdue relative to the gap they were meant to survive. */
@@ -364,8 +549,8 @@
     return (rec.waiting ? 1000 : 0) + Math.min(900, late / gapOf(rec));
   }
 
-  function chooseCat(state, round, carry, day) {
-    const all = CATS.filter((c) => c.carry === carry)
+  function chooseCat(state, round, marks, day) {
+    const all = CATS.filter((c) => sameMarks(c.marks, marks))
       .map((cat) => ({ cat, rec: peek(state, cat.id), used: round.log.filter((e) => e.catId === cat.id).length }));
     const free = all.filter((x) => !x.used);
     const oldest = (x, y) => x.rec.turn - y.rec.turn;
@@ -377,8 +562,7 @@
     if (pressing.length) return pressing[0];
 
     const hidden = free.filter((x) => !isMet(x.rec) && isUnlocked(state, x.cat)); // in table order
-    const newToday = CATS.filter((c) => peek(state, c.id).metDay === day).length;
-    if (hidden.length && newToday < NEW_CATS_A_DAY && round.log.filter((e) => e.isNew).length < (round.first ? NEW_CATS_FIRST : NEW_CATS)) return hidden[0];
+    if (hidden.length && mayMeetNew(state, round, day)) return hidden[0];
     if (calling.length) return calling[0];
 
     const met = free.filter((x) => isMet(x.rec));
@@ -390,7 +574,7 @@
     return all.filter((x) => x.cat.id !== prev && x.used).sort((x, y) => x.used - y.used || oldest(x, y))[0] || all[0];
   }
 
-  const copyQuestion = (q) => Object.assign({}, q, { top: q.top.slice(), bottom: q.bottom.slice(), result: q.result.slice() });
+  const copyQuestion = (q) => Object.assign({}, q, { top: q.top.slice(), bottom: q.bottom.slice(), result: q.result.slice(), marks: q.marks.slice() });
 
   function nextQuestion(state, round, opts) {
     if (!round || round.summary || round.asked >= round.total) return null;
@@ -402,8 +586,11 @@
     const i = round.asked;
     const teachCarry = state.carries !== false;
     if (teachCarry && i > 0 && round.log[i - 1].grade === 'helped') planFollowUp(round, i - 1, rng);
-    if (teachCarry && i > 1 && i === round.total - 1) twistLast(round, rng);
-    const chosen = chooseCat(state, round, teachCarry && round.plan[i], day);
+    if (teachCarry && !round.mixed && i > 1 && i === round.total - 1) twistLast(round, rng);
+    let marks = [teachCarry && !!round.plan[i]];
+    // The parent may switch the big ones off, or all 1s, in the middle of a round.
+    if (round.mixed && teachCarry) marks = pickMarks(state, round, round.sizes[i] && bigIsOpen(state) ? 3 : 2, day, rng);
+    const chosen = chooseCat(state, round, marks, day);
     const x = drawNumbers(chosen.cat, round, chosen.rec.last, rng);
     round.shown.push(Object.assign({}, x));
     round.open = { tries: 0, reminded: false, slip: null };
@@ -412,9 +599,11 @@
       a: x.a,
       b: x.b,
       sum: x.a + x.b,
-      top: digitsOf(x.a),
-      bottom: digitsOf(x.b),
-      result: digitsOf(x.a + x.b),
+      top: digitsOf(x.a, chosen.cat.size),
+      bottom: digitsOf(x.b, chosen.cat.size),
+      result: digitsOf(x.a + x.b, chosen.cat.size),
+      size: chosen.cat.size,
+      marks: chosen.cat.marks.slice(),
       carry: chosen.cat.carry,
       index: i,
       total: round.total,
@@ -428,54 +617,88 @@
   /** An empty cell is not a 0: null, undefined and '' never match any digit. */
   const digit = (d) => (typeof d === 'number' ? d : typeof d === 'string' && /^\d$/.test(d) ? Number(d) : NaN);
 
+  /** The two digits of a column and what they add up to, without a 1 that comes in. */
   function columnOf(q, i) {
     const x = q.top[i] || 0;
     const y = q.bottom[i] || 0;
     return { x, y, sum: x + y };
   }
 
-  /** The likeliest reason for wrong digits. First match wins, so the order matters. */
-  function nameSlip(q, typed) {
-    const s = columnOf(q, 0).sum;
-    const t = columnOf(q, 1).sum; // without the 1
-    if (q.carry && typed[0] === q.result[0] && typed[1] === t) return 'forgot'; // 12 + 9 = 11 looks like `both`, but the ones are right
-    if (s >= 10 && typed[0] === 1 && typed[1] === s % 10) return 'both';
-    if (typed[0] === q.result[1] && typed[1] === q.result[0]) return 'mirrored';
-    if (s >= 10 && typed[0] === 1 && s % 10 !== 1) return 'swapped';
-    if (typed[0] !== q.result[0]) return 'ones';
-    if (!q.carry && typed[1] === t + 1) return 'extra';
-    return 'tens';
+  /** The same with that 1. */
+  function totalOf(q, i) {
+    const c = columnOf(q, i);
+    const one = i > 0 && q.marks[i - 1] ? 1 : 0;
+    return { x: c.x, y: c.y, one, sum: c.sum + one };
+  }
+
+  /**
+   * The likeliest reason for wrong digits, and the column it happened in. `k` is the first wrong column.
+   * First match wins, so the order matters.
+   */
+  function nameSlip(q, typed, k) {
+    const top = q.size - 1;
+    const c = totalOf(q, k);
+    const written = (n) => (k < top ? n % 10 : n); // what a total leaves in its own column
+    // A total like 15 typed straight through: a 1 here and its 5 in the next column.
+    const straight = (i) => i >= 0 && i < top && totalOf(q, i).sum >= 10 && typed[i] === 1 && typed[i + 1] === totalOf(q, i).sum % 10;
+
+    if (c.one && typed[k] === written(c.sum - 1)) return { slip: 'forgot', place: k }; // 12 + 9 = 11 looks like `both`, but the ones are right
+    if (straight(k)) return { slip: 'both', place: k };
+    if (straight(k - 1)) return { slip: 'both', place: k - 1 }; // with 11 the first digit happens to be right
+    if (typed.every((d, i) => d === q.result[top - i])) return { slip: 'mirrored', place: k };
+    if (c.sum >= 10 && typed[k] === 1) return { slip: 'swapped', place: k };
+    if (k === 0) return { slip: 'ones', place: k };
+    if (!c.one && typed[k] === written(c.sum + 1)) return { slip: 'extra', place: k };
+    return { slip: k === 1 ? 'tens' : 'hundreds', place: k };
   }
 
   function check(state, round, input) {
     const q = round && round.current;
     if (!q) return null; // double tap, or no open exercise
     const o = input || {};
-    const typed = [0, 1].map((i) => digit(Array.isArray(o.digits) ? o.digits[i] : null));
-    const wroteOne = !!o.carry;
+    const typed = q.result.map((_, i) => digit(Array.isArray(o.digits) ? o.digits[i] : null));
+    const wrote = q.marks.map((_, m) => !!(Array.isArray(o.marks) ? o.marks[m] : m === 0 && o.carry));
     const open = round.open;
 
-    if (typed[0] !== q.result[0] || typed[1] !== q.result[1]) {
-      const slip = nameSlip(q, typed);
+    const k = typed.findIndex((d, i) => d !== q.result[i]);
+    if (k >= 0) {
+      const found = nameSlip(q, typed, k);
+      const slip = found.slip;
       open.tries++;
       if (!open.slip) open.slip = slip;
-      const wrong = typed[0] !== q.result[0] ? ['ones', 'tens'] : ['tens'];
-      if (slip === 'extra' && wroteOne) wrong.push('carry');
-      return { status: 'wrong', slip, wrong, tries: open.tries, ones: columnOf(q, 0), tens: columnOf(q, 1), show: open.tries >= SHOW_AFTER };
+      const res = {
+        status: 'wrong',
+        slip,
+        place: found.place,
+        wrongCells: q.result.map((_, i) => i).slice(k), // the first wrong digit and all that was built on it
+        wrongMarks: slip === 'extra' && wrote[k - 1] ? [k - 1] : [],
+        tries: open.tries,
+        show: open.tries >= SHOW_AFTER,
+        columns: q.result.map((_, i) => totalOf(q, i)),
+      };
+      if (q.size === 2) { // the names from before there were three digits
+        res.wrong = res.wrongCells.map((i) => ['ones', 'tens'][i]).concat(res.wrongMarks.map(() => 'carry'));
+        res.ones = columnOf(q, 0);
+        res.tens = columnOf(q, 1);
+      }
+      return res;
     }
-    if (q.carry && !wroteOne) {
+    const marks = q.marks.map((_, m) => m);
+    const missing = marks.filter((m) => q.marks[m] && !wrote[m]);
+    if (missing.length) {
       open.reminded = true;
-      return { status: 'needsOne' };
+      return { status: 'needsOne', missing };
     }
-    return solve(state, round, wroteOne && !q.carry, isInt(o.day) ? o.day : round.day);
+    return solve(state, round, marks.filter((m) => wrote[m] && !q.marks[m]), isInt(o.day) ? o.day : round.day);
   }
 
-  function solve(state, round, extraOne, day) {
+  function solve(state, round, extraMarks, day) {
     const q = round.current;
     const open = round.open;
     const id = q.catId;
+    const extraOne = extraMarks.length > 0;
     const grade = open.tries ? 'helped' : open.reminded || extraOne ? 'reminded' : 'solo';
-    const oranges = ORANGES[grade];
+    const oranges = ORANGES[grade] + (q.size === 3 ? BIG_EXTRA : 0);
 
     const rec = has(state.cats, id) ? state.cats[id] : (state.cats[id] = newRecord());
     const stageBefore = rec.stage;
@@ -495,6 +718,7 @@
     }
     today.asked++;
     if (grade === 'solo') today.solo++;
+    bigIsOpen(state); // perhaps that was the one that opened them
 
     round.oranges += oranges;
     round.log.push({ catId: id, grade, isNew: met });
@@ -504,7 +728,7 @@
     round.current = null;
     round.open = null;
 
-    return { status: 'solved', grade, oranges, extraOne, catId: id, stageBefore, stageAfter: rec.stage, met, settled, credits: rec.credits };
+    return { status: 'solved', grade, oranges, extraOne, extraMarks, catId: id, stageBefore, stageAfter: rec.stage, met, settled, credits: rec.credits };
   }
 
   function finishRound(state, round) {
@@ -535,6 +759,8 @@
     return {
       id: cat.id,
       kind: cat.kind,
+      size: cat.size,
+      marks: cat.marks.slice(),
       carry: cat.carry,
       variant: cat.variant,
       stage: rec.stage,
@@ -547,10 +773,11 @@
   }
 
   function progress(state, day) {
-    const views = CATS.map((c) => catView(state, c.id, day));
+    const views = activeCats(state).map((c) => catView(state, c.id, day));
     const number = (test) => views.filter(test).length;
     const steps = (v) => (v.stage === 'hidden' ? 0 : v.stage === 'resident' ? 4 : 1 + Math.min(2, v.credits));
     return {
+      total: views.length,
       hidden: number((v) => v.stage === 'hidden'),
       shy: number((v) => v.stage === 'shy'),
       residents: number((v) => v.stage === 'resident'),
@@ -559,16 +786,17 @@
     };
   }
 
-  /** For the parent screen: how the last exercises went. */
-  function insight(state) {
-    const list = state.recent.filter((e) => CAT[e.catId]).slice(-RECENT_READ);
-    const over10 = list.filter((e) => CAT[e.catId].carry);
+  /** For the parent screen: how the last exercises of one size went. */
+  function insight(state, size) {
+    const wanted = size === 3 ? 3 : 2;
+    const list = state.recent.filter((e) => CAT[e.catId] && CAT[e.catId].size === wanted).slice(-RECENT_READ);
+    const over10 = list.filter((e) => CAT[e.catId].marks[0]);
     const number = (from, test) => from.filter(test).length;
     const graded = (from, grade) => number(from, (e) => e.grade === grade);
     return {
       asked: list.length,
       solo: graded(list, 'solo'),
-      kinds: KINDS.map((key) => {
+      kinds: KINDS[wanted].map((key) => {
         const of = list.filter((e) => CAT[e.catId].kind === key);
         return { key, asked: of.length, solo: graded(of, 'solo'), reminded: graded(of, 'reminded'), helped: graded(of, 'helped') };
       }),
@@ -751,21 +979,118 @@
     return true;
   }
 
-  function readStroke(strokes, box) {
-    const cell = isObject(box) && box.w > 0 && box.h > 0 && Number.isFinite(box.x + box.y + box.w + box.h) ? box : null;
-    if (!Array.isArray(strokes) || !cell) return 'none';
-    const size = (cell.w + cell.h) / 2;
-    let marks = strokes.map((s) => steady(s, READ.jitter * size)).filter((s) => s.length);
-    const isBlip = (s) => { const b = boundsOf(s); return Math.max(b.w, b.h) < READ.blip * size; };
-    marks = marks.filter((s) => !isBlip(s));
+  const isCell = (box) => isObject(box) && box.w > 0 && box.h > 0 && Number.isFinite(box.x + box.y + box.w + box.h);
+  const sizeOf = (cell) => (cell.w + cell.h) / 2;
+  const isBlip = (s, cell) => { const b = boundsOf(s); return Math.max(b.w, b.h) < READ.blip * sizeOf(cell); };
+
+  /** What do these steady strokes, stray touches left out, show? -> 'one' | 'other' | 'none' */
+  function readShape(marks, cell) {
     if (!marks.length) return 'none';
     const mark = boundsOf([].concat.apply([], marks));
-    if (mark.h < READ.tapHeight * cell.h && marks.reduce((sum, s) => sum + pathOf(s), 0) < READ.tapPath * size) return 'none';
-    if (!looksLikeOne(marks)) return 'other';
+    if (mark.h < READ.tapHeight * cell.h && marks.reduce((sum, s) => sum + pathOf(s), 0) < READ.tapPath * sizeOf(cell)) return 'none';
+    return looksLikeOne(marks) ? 'one' : 'other';
+  }
 
+  /** How far outside a cell is the middle of the ink, in cells? */
+  function awayFrom(marks, cell) {
+    const mark = boundsOf([].concat.apply([], marks));
     const outside = (from, length, at) => Math.max(from - at, at - from - length, 0) / length;
-    const away = Math.max(outside(cell.x, cell.w, mark.x + mark.w / 2), outside(cell.y, cell.h, mark.y + mark.h / 2));
-    return away > READ.outside ? 'misplaced' : 'one';
+    return Math.max(outside(cell.x, cell.w, mark.x + mark.w / 2), outside(cell.y, cell.h, mark.y + mark.h / 2));
+  }
+
+  function readStroke(strokes, box) {
+    if (!Array.isArray(strokes) || !isCell(box)) return 'none';
+    const marks = strokes.map((s) => steady(s, READ.jitter * sizeOf(box))).filter((s) => s.length && !isBlip(s, box));
+    const shape = readShape(marks, box);
+    return shape === 'one' && awayFrom(marks, box) > READ.outside ? 'misplaced' : shape;
+  }
+
+  // Two 1s written one right after the other arrive as one heap of strokes. Sorted from right to left, the strokes
+  // of one mark are neighbours, so it is enough to try every way of cutting that row into groups.
+
+  const SPLIT = {
+    most: 12, // strokes. More than that is a drawing
+    apart: 0.5, // of a cell, between the middles of two marks. A flag or a foot is never that far from its own line
+    touching: 0.08, // strokes closer than this belong together, unless both are clearly a 1
+    lean: 0.25, // how far a 1 may stand in the neighbour's cell when that one has a 1 of its own
+    worth: { one: 10, misplaced: 5, other: 0 },
+    cut: 3, // what every further group must be worth
+  };
+
+  function readMarks(strokes, boxes) {
+    if (!Array.isArray(strokes) || !Array.isArray(boxes) || !boxes.length || !boxes.every(isCell)) return [];
+    const cell = boxes[0];
+    const all = strokes.map((s, i) => ({ i, ink: steady(s, READ.jitter * sizeOf(cell)) })).filter((s) => s.ink.length);
+    all.forEach((s) => {
+      const b = boundsOf(s.ink);
+      s.x = b.x + b.w / 2;
+    });
+    const inkOf = (group) => group.map((s) => s.ink);
+    const middle = (group) => { const b = boundsOf([].concat.apply([], inkOf(group))); return b.x + b.w / 2; };
+    const nearest = (group) => {
+      const away = boxes.map((box) => awayFrom(inkOf(group), box));
+      const m = away.indexOf(Math.min.apply(null, away));
+      return away[m] > READ.outside ? null : m;
+    };
+    const entry = (kind, mark, group) => ({ kind, mark, strokes: group.map((s) => s.i).sort((x, y) => x - y) });
+
+    const real = all.filter((s) => !isBlip(s.ink, cell)).sort((x, y) => y.x - x.x);
+    if (!real.length) { // only taps: one answer for each place that was touched
+      const places = all.map((s) => nearest([s]));
+      return places.filter((m, i) => places.indexOf(m) === i).map((m) => entry('none', m, all.filter((s, i) => places[i] === m)));
+    }
+
+    const read = {};
+    const shapeOf = (from, to) => read[from + '-' + to] || (read[from + '-' + to] = readShape(inkOf(real.slice(from, to)), cell));
+    let best = null;
+    const consider = (cuts) => {
+      const groups = cuts.map((from, n) => {
+        const to = n + 1 < cuts.length ? cuts[n + 1] : real.length;
+        const ink = real.slice(from, to);
+        return { ink, x: middle(ink), kind: shapeOf(from, to), mark: nearest(ink) };
+      });
+      for (let n = 1; n < groups.length; n++) {
+        const right = groups[n - 1];
+        const left = groups[n];
+        if (right.x - left.x < SPLIT.apart * cell.w) return;
+        if ((right.kind !== 'one' || left.kind !== 'one') && gapBetween(inkOf(right.ink), inkOf(left.ink)) < SPLIT.touching * sizeOf(cell)) return;
+        if (right.mark === null || right.mark !== left.mark) continue;
+        // Both lean into one cell: two 1s side by side still are two, if one of them nearly reached its own.
+        const m = right.mark;
+        const into = (x, box) => Math.max(box.x - x, x - box.x - box.w, 0) / box.w;
+        if (boxes[m + 1] && into(left.x, boxes[m + 1]) <= SPLIT.lean) left.mark = m + 1;
+        else if (m > 0 && n === 1 && into(right.x, boxes[m - 1]) <= SPLIT.lean) right.mark = m - 1;
+        else return;
+      }
+      let worth = 0;
+      groups.forEach((g) => {
+        if (g.kind === 'one' && g.mark === null) g.kind = 'misplaced';
+        const b = boundsOf([].concat.apply([], inkOf(g.ink)));
+        worth += (SPLIT.worth[g.kind] || 0) - SPLIT.cut - b.w / cell.w;
+      });
+      if (!best || worth > best.worth) best = { worth, groups };
+    };
+
+    consider([0]);
+    if (boxes.length > 1 && real.length <= SPLIT.most) {
+      for (let i = 1; i < real.length; i++) {
+        consider([0, i]);
+        for (let j = i + 1; j < real.length; j++) consider([0, i, j]);
+      }
+    }
+    // A stray touch goes with whatever it is nearest to.
+    all.filter((s) => real.indexOf(s) < 0).forEach((s) => {
+      best.groups.slice().sort((g, h) => Math.abs(g.x - s.x) - Math.abs(h.x - s.x))[0].ink.push(s);
+    });
+    return best.groups.map((g) => entry(g.kind, g.kind === 'misplaced' ? null : g.mark, g.ink));
+  }
+
+  /** The smallest distance between the ink of two groups. */
+  function gapBetween(one, other) {
+    const step = 0.04 * Math.max.apply(null, one.concat(other).map((s) => { const b = boundsOf(s); return Math.max(b.w, b.h); }));
+    const dots = (group) => [].concat.apply([], group.map((s) => (step > 0 ? resample(s, step) : s)));
+    const others = dots(other);
+    return Math.min.apply(null, dots(one).map((p) => Math.min.apply(null, others.map((q) => distance(p, q)))));
   }
 
   return {
@@ -778,11 +1103,14 @@
     nextQuestion,
     check,
     finishRound,
+    bigIsOpen,
+    activeCats,
     catView,
     progress,
     insight,
     buy,
     dress,
     readStroke,
+    readMarks,
   };
 });

@@ -90,7 +90,7 @@ Nothing else is needed.
   ArrowUp works above the active column (above the tens when the ones are active). Two focusable places: "מקום ל־1 קטן, מעל העשרות", "מקום ל־1 קטן, מעל המאות".
 - Typing runs ones, tens, hundreds.
 - **From the third miss** (`show`): the ones digit faintly, as today; the 1 above the tens faintly if needed, as today; the 1 above the hundreds faintly only when it is needed **and the tens are already right**.
-- **When they open** (`bigNews`): the next time the child comes to the grove, a short friendly announcement with two of the new cats: title "הגיעו חתולים חדשים!", text "הם באו מהצד הרחוק של הפרדס, ומביאים איתם תרגילים גדולים יותר: עם מאות!", button "איזה כיף!".
+- **When they open** (`bigNews`): the next time the child comes to the grove, or taps "עוד סיבוב" at the feast, a short friendly announcement with two of the new cats: title "הגיעו חתולים חדשים!", text "הם באו מהצד הרחוק של הפרדס, ומביאים איתם תרגילים גדולים יותר: עם מאות!", button "איזה כיף!".
 - **Grove** with up to 32 cats, at all four sizes, still pretty and tappable. Counts use `progress().total`.
 - **Parent tab:** a card "תרגילים עם מאות" with three choices, in the style of the existing pace setting: "כשמוכנים" (מומלץ. נפתח לבד כשתרגילים דו־ספרתיים עם 1 למעלה הולכים טוב לבד), "כבר עכשיו", "עוד לא". Say whether they are open now.
   Once open, a second group of rows in "מה הולך טוב לבד" for the five kinds, with examples and plain names, and the common slip of the big ones. When `carries` is off, this card explains that it waits for that.
@@ -117,6 +117,6 @@ Nothing else is needed.
 | `hundreds`; `extra` in the hundreds without a 1 | כמעט! היחידות והעשרות נכונות. מחברים שוב את המאות. |
 | third miss, tens | היחידות כבר במקום. עכשיו מחברים את העשרות: 1 ועוד 4 ועוד 8. |
 | third miss, hundreds | היחידות והעשרות כבר במקום. עכשיו מחברים את המאות: 1 ועוד 2 ועוד 3. |
-| the same, one digit only | היחידות והעשרות כבר במקום. במאות יש רק ספרה אחת, אז אין מה להוסיף לה. |
+| the same, one digit only | היחידות והעשרות כבר במקום. מסתכלים על המאות: באיזה מספר יש מאות? |
 
 Leave the 1 out of a list when none comes in. The place may glow, as today, when a message says that a 1 goes there and it is missing.

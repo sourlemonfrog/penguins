@@ -48,12 +48,15 @@
 .smudge .pw.c { left: 30%; bottom: -8%; transform: rotate(6deg); }
 
 /* ---------- squared paper ---------- */
-.paper { position: absolute; top: 0; left: 0; width: calc(var(--sq) * 4.5); height: calc(var(--sq) * 4.5); direction: ltr; border-radius: calc(var(--sq) * .13); overflow: hidden; color: var(--ink);
+/* a page with hundreds is wider. --pw: width, --mx: where the squares begin, --ml: the margin line; the same as PAGES in js/orchard-app.js */
+.paper, .page { --pw: 4.5; --mx: .5; --ml: 3.98; }
+.paper.big, .page.big { --pw: 5.05; --mx: .25; --ml: 4.62; }
+.paper { position: absolute; top: 0; left: 0; width: calc(var(--sq) * var(--pw)); height: calc(var(--sq) * 4.5); direction: ltr; border-radius: calc(var(--sq) * .13); overflow: hidden; color: var(--ink);
   background-color: #fffdf7;
-  background-image: linear-gradient(90deg, transparent calc(var(--sq) * 3.98), rgba(224, 72, 111, .5) calc(var(--sq) * 3.98), rgba(224, 72, 111, .5) calc(var(--sq) * 3.98 + 2px), transparent calc(var(--sq) * 3.98 + 2px)),
+  background-image: linear-gradient(90deg, transparent calc(var(--sq) * var(--ml)), rgba(224, 72, 111, .5) calc(var(--sq) * var(--ml)), rgba(224, 72, 111, .5) calc(var(--sq) * var(--ml) + 2px), transparent calc(var(--sq) * var(--ml) + 2px)),
     linear-gradient(90deg, #c3d9ee 1.5px, transparent 1.5px), linear-gradient(#c3d9ee 1.5px, transparent 1.5px);
   background-size: 100% 100%, var(--sq) var(--sq), var(--sq) var(--sq);
-  background-position: 0 0, calc(var(--sq) * .5) calc(var(--sq) * .2), calc(var(--sq) * .5) calc(var(--sq) * .2); }
+  background-position: 0 0, calc(var(--sq) * var(--mx)) calc(var(--sq) * .2), calc(var(--sq) * var(--mx)) calc(var(--sq) * .2); }
 .paper .dg { position: absolute; width: var(--sq); height: var(--sq); display: flex; align-items: center; justify-content: center; font-size: calc(var(--sq) * .84); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .paper .plus { font-size: calc(var(--sq) * .7); color: #6b7aa8; }
 .paper .rule { position: absolute; height: max(3px, calc(var(--sq) * .055)); margin-top: calc(var(--sq) * -.0275); border-radius: 9px; background: var(--ink); }
@@ -64,10 +67,11 @@
 .prints span { position: absolute; width: calc(var(--sq) * .44); }
 /* a small one, for cards and pictures: without the empty margin */
 .paper.mini { --sq: max(26px, calc(46px * var(--k))); position: relative; flex: none; width: calc(var(--sq) * 4); border-radius: 12px; box-shadow: 0 5px 0 #cdd8ea, inset 0 0 0 1.5px #dbe4f2; background-image: none, linear-gradient(90deg, #c3d9ee 1px, transparent 1px), linear-gradient(#c3d9ee 1px, transparent 1px); }
-.paper.mini .one svg { width: calc(var(--sq) * 4.5); height: calc(var(--sq) * 4.5); }
+.paper.mini.big { width: calc(var(--sq) * 4.5); }
+.paper.mini .one svg { width: calc(var(--sq) * var(--pw)); height: calc(var(--sq) * 4.5); }
 
 /* ---------- harvest ---------- */
-.harvest .page { position: absolute; z-index: 10; width: calc(var(--sq) * 4.5); height: calc(var(--sq) * 4.5); touch-action: none; }
+.harvest .page { position: absolute; z-index: 10; width: calc(var(--sq) * var(--pw)); height: calc(var(--sq) * 4.5); touch-action: none; }
 .harvest .under { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: calc(var(--sq) * .13); background: #f3ead6; }
 .harvest .under.a { transform: rotate(1.7deg) translate(1%, 0); background: #e5d7ba; box-shadow: 0 calc(8px * var(--k)) calc(22px * var(--k)) rgba(60, 40, 20, .3); }
 .harvest .under.b { transform: rotate(-1.1deg); }
@@ -86,7 +90,7 @@
 .res.good::before { background: #c9f3e4; }
 .res.good b { color: #0f5b47; }
 .harvest .pale.one { opacity: .32; }
-.harvest .one.sel::before { content: ""; position: absolute; left: calc(var(--sq) * 1.6); top: calc(var(--sq) * .28); width: calc(var(--sq) * .8); height: calc(var(--sq) * .84); border-radius: calc(var(--sq) * .2); background: rgba(63, 81, 181, .16); }
+.harvest .one.sel::before { content: ""; position: absolute; left: calc(var(--sq) * (var(--at) + .1)); top: calc(var(--sq) * .28); width: calc(var(--sq) * .8); height: calc(var(--sq) * .84); border-radius: calc(var(--sq) * .2); background: rgba(63, 81, 181, .16); }
 .harvest .glow { position: absolute; width: var(--sq); height: var(--sq); border-radius: 50%; opacity: 0; pointer-events: none; background: radial-gradient(closest-side, rgba(255, 178, 46, .75), rgba(255, 194, 61, .28) 62%, rgba(255, 194, 61, 0)); }
 .harvest .glow.on { animation: oneglow 1.3s ease-in-out infinite alternate; opacity: .8; }
 @keyframes oneglow { from { opacity: .3; transform: scale(.95); } to { opacity: 1; transform: scale(1.25); } }
@@ -128,6 +132,8 @@
 .grove .pg.tr { transform-origin: 50% 97%; }
 .grove .topbar .ask > .f { font-size: max(28px, calc(40px * var(--k))); }
 
+.duo { display: flex; justify-content: center; gap: calc(26px * var(--k)); margin-bottom: calc(10px * var(--k)); }
+.duo svg { height: max(130px, calc(230px * var(--k))); width: auto; overflow: visible; }
 .catcard { display: flex; align-items: center; justify-content: center; gap: calc(34px * var(--k)); }
 .modal .catcard .art { flex: none; height: max(150px, calc(250px * var(--k))); margin: 0; }
 .paws { display: flex; justify-content: center; gap: calc(14px * var(--k)); margin-top: calc(12px * var(--k)); }
@@ -149,6 +155,8 @@
 .kind .lv.s2 { color: #1f6f83; }
 .kind .lv.s3 { color: #114a5e; }
 .tip-card { background: #fff6de; }
+.at-parent .card h3 { margin-top: 18px; font-size: 19px; font-weight: 800; }
+.big-now { margin-top: 12px; font-weight: 600; }
 
 /* ---------- portrait ---------- */
 @media (max-aspect-ratio: 1/1) {
@@ -206,6 +214,7 @@
 .feast .news.lots .newbie svg { --s: max(64px, calc(112px * var(--k))); height: var(--s); margin-top: calc(var(--s) * -.36); } /* kittens fill the lower part of their picture; grown ears peep over the card */
 .feast .news.lots .newbie small { display: none; }
 .feast .news.lots .newbie .mx { font-size: max(14px, calc(24px * var(--k))); white-space: nowrap; }
+.feast .news.lots.long .newbie .mx { font-size: max(12.5px, calc(20px * var(--k))); } /* 247 + 385 = 632 */
 @media (max-aspect-ratio: 1/1) {
   .feast .news.lots { display: grid; grid-template-columns: repeat(3, auto); row-gap: calc(26px * var(--k)); }
 }
