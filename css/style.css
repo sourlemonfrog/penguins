@@ -149,6 +149,7 @@ svg { display: block; }
 .home .cast svg { height: 100%; width: auto; }
 .home .play { position: absolute; bottom: 7%; left: 0; right: 0; text-align: center; z-index: 4; }
 .home .colony-b { position: absolute; bottom: 7%; right: 4%; z-index: 4; }
+.home .grove-b { position: absolute; bottom: 7%; left: calc(4% + max(150px, 170px * var(--k))); z-index: 4; }
 .home .corner { position: absolute; z-index: 6; top: calc(20px * var(--k)); }
 .home .corner.r { right: calc(22px * var(--k)); }
 .home .corner.l { left: calc(22px * var(--k)); }
@@ -406,6 +407,9 @@ svg { display: block; }
 .parent .wrap { max-width: 1120px; margin: 0 auto; padding: 18px 20px 60px; }
 .parent header { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 .parent header h1 { font-size: 30px; font-weight: 800; }
+.tabs { display: flex; gap: 6px; margin-inline-start: auto; padding: 5px; border-radius: 18px; background: #dbe3f4; }
+.tabs button { min-height: 50px; padding: 0 20px; border-radius: 14px; font-size: 18px; font-weight: 700; color: #3f4e76; white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: #114a5e; color: #fff; }
 .parent .cols { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .parent .col { display: grid; gap: 18px; }
 .card { background: #fff; border-radius: 20px; padding: 20px 22px; font-size: 17px; line-height: 1.55; }
@@ -467,7 +471,7 @@ svg { display: block; }
   .home .sub { font-size: calc(66px * var(--k)); }
   .home .cast { bottom: 27%; height: 34%; }
   .home .play { bottom: 16%; }
-  .home .colony-b, .parent-b { bottom: 4%; }
+  .home .colony-b, .home .grove-b, .parent-b { bottom: 4%; }
   .tip { bottom: calc(4% + 76px); }
 
   .map .isles { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, 1fr); top: max(172px, calc(250px * var(--k))); bottom: max(96px, calc(170px * var(--k))); }
@@ -494,6 +498,12 @@ svg { display: block; }
   .cell { font-size: 14px; }
   .shelf { gap: 12px; }
   .parent-b { height: 56px; padding: 0 14px; }
+  .parent header { gap: 10px; }
+  .parent header h1 { font-size: 24px; }
+  .tabs { gap: 2px; padding: 4px; border-radius: 15px; }
+  .tabs button { min-height: 46px; padding: 0 9px; border-radius: 12px; font-size: 15px; }
+  .home .grove-b { left: auto; right: calc(4% + 108px); }
+  .home .grove-b .btn > .f, .home .grove-b ~ .parent-b, .home .colony-b:has(~ .grove-b) .btn > .f { padding: 0 9px; font-size: 16px; gap: 5px; }
   .btn > .f { min-height: 54px; }
   .btn.round-b > .f { width: 54px; height: 54px; }
   .end .acts { gap: 10px; }

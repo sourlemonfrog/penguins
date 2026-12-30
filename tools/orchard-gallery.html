@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrchardArt gallery</title>
+<link rel="stylesheet" href="../css/art.css">
+<link rel="stylesheet" href="../css/orchard-art.css">
+<style>
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #fbeed6; color: #1c2b45; }
+  header { position: sticky; top: 0; z-index: 5; background: #1f7f96; color: #fff; padding: 8px 14px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  header a { color: #ffe9b8; }
+  header label { cursor: pointer; }
+  section { padding: 10px 14px 18px; }
+  h2 { margin: 6px 0 8px; font-size: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  figure { margin: 0; text-align: center; }
+  figcaption { font-size: 11px; opacity: .75; }
+  .day { background: linear-gradient(#1f7f96, #7cc4b8 55%, #ffdca6); }
+  .green { background: #8cc466; }
+  .paper { background: #fffdf6; }
+  .p { width: 160px; } .p80 { width: 80px; } .p110 { width: 110px; }
+  .big { width: 400px; } .wide { width: 640px; } .hero { width: 200px; } .sled { width: 340px; } .tree { width: 208px; } .t130 { width: 104px; }
+  .item { width: 120px; } .fruit { width: 96px; } .icon { width: 56px; color: #c4500e; } .land { width: 480px; } .wiper { width: 100px; }
+  .stage { position: relative; height: 580px; overflow: hidden; background: #1f7f96; }
+  .stage > .sky { position: absolute; inset: 0; } .stage > .sky svg { width: 100%; height: 100%; }
+  .layer { position: absolute; bottom: 0; left: 0; display: flex; width: max-content; }
+  .layer > svg { flex: none; }
+  .actor { position: absolute; }
+  body.solo section { display: none; } body.solo section.on { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <b>OrchardArt</b><span id="nav"></span>
+  <label><input type="checkbox" id="still"> freeze motion</label>
+  <label><input type="checkbox" id="calm"> calm (crowds)</label>
+  <label><input type="checkbox" id="roll"> cart rolls</label>
+</header>
+<main id="main"></main>
+<script src="../js/art.js"></script>
+<script src="../js/orchard-art.js"></script>
+<script>
+(function () {
+  var A = window.PenguinArt, O = window.OrchardArt, main = document.getElementById('main'), nav = document.getElementById('nav');
+  var WEAR = ['straw-hat', 'shades', 'flower', 'bandana', 'leaf-crown', 'scarf'];
+  var DECOR = ['lanterns', 'hammock', 'swing', 'fountain', 'treehouse'];
+  var SIZES = ['kitten', 'grown'], MOODS = ['idle', 'happy', 'miss'], STATES = ['hidden', 'peek', 'empty'];
+  function fig(svg, cls, cap) { return '<figure class="' + cls + '">' + svg + (cap == null ? '' : '<figcaption>' + cap + '</figcaption>') + '</figure>'; }
+  function section(id, title, html, cls) {
+    nav.insertAdjacentHTML('beforeend', '<a href="#' + id + '">' + id + '</a> ');
+    main.insertAdjacentHTML('beforeend', '<section id="' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '><h2>' + title + '</h2>' + html + '</section>');
+  }
+  function row(list) { return '<div class="row">' + list.join('') + '</div>'; }
+  function each(n, fn) { var out = []; for (var i = 0; i < n; i++) out.push(fn(i)); return out; }
+  function flat(list) { return [].concat.apply([], list); }
+
+  section('grown', 'All 20 grown cats', row(each(20, function (v) { return fig(O.cat({ variant: v, size: 'grown', mood: 'idle' }), 'p110', v); })));
+  section('kittens', 'All 20 kittens', row(each(20, function (v) { return fig(O.cat({ variant: v, size: 'kitten', mood: 'idle' }), 'p110', v); })));
+  section('happy', 'Happy, kitten and grown', row(each(20, function (v) { return fig(O.cat({ variant: v, size: 'grown', mood: 'happy' }), 'p110', v); })) + row(each(20, function (v) { return fig(O.cat({ variant: v, size: 'kitten', mood: 'happy' }), 'p110', v); })));
+  section('miss', 'Miss (longing), kitten and grown', row(each(20, function (v) { return fig(O.cat({ variant: v, size: 'grown', mood: 'miss' }), 'p110', v); })) + row(each(20, function (v) { return fig(O.cat({ variant: v, size: 'kitten', mood: 'miss' }), 'p110', v); })));
+  section('wear', 'Wearables on a kitten and on every build and ear', ['kitten:0', 'grown:0', 'grown:3', 'grown:4', 'grown:15', 'grown:6'].map(function (key) {
+    var q = key.split(':');
+    return row(WEAR.map(function (w) { return fig(O.cat({ size: q[0], variant: +q[1], wear: w }), 'p', key + ' ' + w); }));
+  }).join('') + row(WEAR.map(function (w, n) { return fig(O.cat({ size: n % 3 ? 'grown' : 'kitten', variant: 7 + n * 2, mood: n % 2 ? 'happy' : 'miss', wear: w }), 'p', w + ' + mood'); })));
+  section('wearall', 'Every wearable on every cat', WEAR.map(function (w) { return row(each(20, function (v) { return fig(O.cat({ variant: v, size: v % 2 ? 'kitten' : 'grown', wear: w }), 'p80'); })) + row(each(20, function (v) { return fig(O.cat({ variant: v, size: v % 2 ? 'grown' : 'kitten', wear: w }), 'p80'); })); }).join(''));
+  section('drink', 'Drinking at the stand', row(each(20, function (v) { return fig(O.cat({ variant: v, size: v % 2 ? 'grown' : 'kitten', mood: v % 3 ? 'happy' : 'idle', drink: true }), 'p110', v); })));
+  section('trees', 'Trees: hidden, peek, empty', STATES.map(function (s) { return row(each(20, function (v) { return fig(O.tree({ variant: v, state: s, mood: v % 2 ? 'happy' : 'idle' }), 'tree', v + ' ' + s); })); }).join(''), 'day');
+  section('secret', 'The trees of a round: secret, open, small', ['secret', 'empty'].map(function (st) { return row(each(6, function (n) { return fig(O.tree({ look: n, state: st }), 'tree', st + ' ' + n); })); }).join('') + row(each(6, function (n) { return fig(O.tree({ look: n, state: 'secret' }), 'p80', n); })), 'day');
+  section('row', 'A row of small trees, as in the grove', row(each(20, function (v) { return fig(O.tree({ variant: v, state: 'hidden' }), 't130', v); })) + row(each(20, function (v) { return fig(O.tree({ variant: v, state: 'hidden' }), 'p80', v); })), 'day');
+  section('hero', 'The hero in summer', row(['idle', 'cheer', 'think'].map(function (p) { return fig(A.hero({ pose: p, outfit: 'summer' }), 'hero', p); }).concat(fig(A.hero({ pose: 'cart', outfit: 'summer' }), 'sled', 'cart'))) +
+    row(['idle', 'cheer', 'think'].map(function (p) { return fig(A.hero({ pose: p, outfit: 'summer', hair: 'brown', style: 'long' }), 'hero', p + ' long'); }).concat(fig(A.hero({ pose: 'cart', outfit: 'summer', hair: 'brown', style: 'long' }), 'sled', 'cart long'))) +
+    row(['idle', 'cheer', 'think'].map(function (p) { return fig(A.hero({ pose: p }), 'hero', p + ' winter'); }).concat(fig(A.hero({ pose: 'sled' }), 'sled', 'sled'))), 'day');
+  section('hair', 'Summer, all hair colours and styles', row(flat(['short', 'long'].map(function (st) { return A.hairColours().map(function (c) { return fig(A.hero({ pose: 'idle', outfit: 'summer', hair: c.id, style: st }), 'p', c.id + ' ' + st); }); }))) +
+    row(flat(['short', 'long'].map(function (st) { return A.hairColours().map(function (c) { return fig(A.hero({ pose: 'cart', outfit: 'summer', hair: c.id, style: st }), 'hero', c.id + ' ' + st); }); }))), 'day');
+  section('friends', 'Next to the penguins, one scale', row([fig(A.hero({ pose: 'idle', outfit: 'summer' }), 'hero')].concat([1, 6, 13].map(function (v) { return fig(O.cat({ variant: v, size: 'grown' }), 'p'); }), fig(O.cat({ variant: 0, size: 'kitten', mood: 'happy' }), 'p'), [4, 10].map(function (v) { return fig(A.penguin({ stage: 'adult', variant: v }), 'p'); }), fig(A.penguin({ stage: 'chick', variant: 9 }), 'p'), fig(A.hero({ pose: 'idle' }), 'hero'))), 'green');
+  section('lands', 'The two world-map pictures', row(['snow', 'orchard'].map(function (n) { return fig(O.land(n), 'land', n); }).concat(['snow', 'orchard'].map(function (n) { return fig(O.land(n), 'p', n); }))), 'day');
+  section('stand', 'Juice stand', row([fig(O.stand(), 'wide', 'stand'), fig(O.stand(), 'p', 'small')]), 'day');
+  section('items', 'Shop items', row(WEAR.slice(0, 5).concat(DECOR).map(function (id) { return fig(O.item(id), 'item', id); })) + row(WEAR.slice(0, 5).concat(DECOR).map(function (id) { return fig(O.item(id), 'p80', id); })));
+  section('fruit', 'Fruit', row(['orange', 'gold', 'lemon', 'blossom'].map(function (f) { return fig(O.fruit(f), 'fruit', f); }).concat(['orange', 'gold', 'lemon', 'blossom'].map(function (f) { return '<span style="width:32px">' + O.fruit(f) + '</span>'; }))), 'day');
+  section('paws', 'Wiper paws and prints', row(each(20, function (v) { return fig(O.wiper(v), 'wiper', v); }).concat(['#e8ddc6', '#c98a5e', '#ff9a2e'].map(function (c) { return fig(O.paw(c), 'icon', c); }))), 'paper');
+  section('icons', 'Icons', row(['orchard', 'world', 'pencil'].map(function (n) { return fig(O.icon(n), 'icon', n); }).concat(['colony', 'home', 'shop'].map(function (n) { return fig(A.icon(n), 'icon', n + ' (snow)'); }))));
+  // tiles as the game makes them: stretched background images that overlap by a pixel
+  function tiled(name, h, bottom) {
+    var url = 'url(&quot;data:image/svg+xml,' + encodeURIComponent(O.scene(name).replace('<svg', '<svg preserveAspectRatio="none"')) + '&quot;)', w = h * 4 - 1;
+    return '<div class="layer" data-layer="' + name + '" style="height:' + h + 'px;bottom:' + bottom + 'px">' + [0, 1, 2].map(function (i) { return '<i style="position:absolute;top:0;height:100%;left:' + i * w + 'px;width:' + (w + 1) + 'px;background:' + url + ' 0 0/100% 100% no-repeat"></i>'; }).join('') + '</div>';
+  }
+  function actor(svg, w, left, bottom) { return '<div class="actor" style="width:' + w + 'px;left:' + left + 'px;bottom:' + bottom + 'px">' + svg + '</div>'; }
+  function stage(sky, cast) { var late = sky === 'dusk' ? '-dusk' : ''; return '<div class="stage"><div class="sky">' + O.scene(sky) + '</div>' + tiled('far' + late, 300, 170) + tiled('near' + late, 260, 130) + tiled('ground' + late, 220, 0) + cast + '</div>'; }
+  section('scene', 'Layered scene (drag the slider to travel and check the seams)', '<input id="travel" type="range" min="0" max="1500" value="0" style="width:100%">' +
+    stage('sky', actor(O.tree({ variant: 0, state: 'hidden' }), 230, 0, 47) + actor(A.hero({ pose: 'cart', outfit: 'summer' }), 250, 240, 48) + [2, 9, 4].map(function (v, n) { return actor(O.cat({ size: n === 1 ? 'grown' : 'kitten', variant: v, mood: 'happy' }), 110, 500 + n * 100, 53); }).join('') + actor(O.tree({ variant: 6, state: 'peek' }), 230, 860, 47)));
+  section('dusk', 'Sunset at the stand', stage('dusk', actor(O.stand(), 300, 30, 44) + actor(A.hero({ pose: 'cheer', outfit: 'summer' }), 150, 350, 50) + [0, 1, 2, 11, 15, 19].map(function (v, n) { return actor(O.cat({ size: n % 2 ? 'grown' : 'kitten', variant: v, mood: 'happy', drink: true }), 110, 500 + n * 104, 53); }).join('')));
+  section('layers', 'Layers on their own', ['sky', 'dusk', 'far', 'near', 'ground', 'far-dusk', 'near-dusk', 'ground-dusk'].map(function (l) { return '<div style="background:#f3cfa0;margin-bottom:8px">' + O.scene(l) + '</div>'; }).join(''));
+  section('small', 'At 80px', row(each(20, function (v) { return fig(O.cat({ variant: v, size: 'grown', wear: WEAR[v % 9] || null }), 'p80'); }).concat(each(20, function (v) { return fig(O.cat({ variant: v, size: 'kitten', mood: MOODS[v % 3] }), 'p80'); }), ['idle', 'cheer', 'think', 'cart'].map(function (p) { return fig(A.hero({ pose: p, outfit: 'summer' }), 'p80'); }), WEAR.slice(0, 5).concat(DECOR).map(function (d) { return fig(O.item(d), 'p80'); }))), 'green');
+
+  document.getElementById('travel').addEventListener('input', function (e) {
+    var x = +e.target.value, speed = { far: 0.15, near: 0.45, ground: 1 }, w = { far: 1199, near: 1039, ground: 879 };
+    document.querySelectorAll('.layer').forEach(function (l) { var n = l.dataset.layer.replace('-dusk', ''); l.style.transform = 'translateX(' + (((x * speed[n]) % w[n]) - w[n]) + 'px)'; });
+  });
+  document.getElementById('still').addEventListener('change', function (e) { main.classList.toggle('ba-still', e.target.checked); });
+  document.getElementById('calm').addEventListener('change', function (e) { main.classList.toggle('ba-calm', e.target.checked); });
+  document.getElementById('roll').addEventListener('change', function (e) { main.classList.toggle('oa-roll', e.target.checked); });
+
+  // ?only=grown shows one section; ?only=zoom&bg=day&art=cat:3:grown:idle:straw-hat,tree:4:peek:happy,hero:cart:black:long,item:swing shows drawings large. &w=300 sets the width.
+  var q = new URLSearchParams(location.search), only = q.get('only');
+  if (q.has('still')) { main.classList.add('ba-still'); document.getElementById('still').checked = true; }
+  if (only === 'zoom') {
+    main.innerHTML = '<section class="on ' + (q.get('bg') || 'green') + '"><div class="row">' + (q.get('art') || '').split(',').map(function (a) {
+      var p = a.split(':'), s = p[0] === 'cat' ? O.cat({ variant: +p[1], size: p[2], mood: p[3], wear: p[4] || null, drink: p[5] === '1' }) : p[0] === 'look' ? O.tree({ look: +p[1], state: p[2] }) : p[0] === 'tree' ? O.tree({ variant: +p[1], state: p[2], mood: p[3] })
+        : p[0] === 'hero' ? A.hero({ pose: p[1], outfit: p[4] === 'winter' ? undefined : 'summer', hair: p[2], style: p[3] }) : O[p[0]](p[0] === 'wiper' ? +p[1] : p[1]);
+      return '<figure style="width:' + (+q.get('w') || 400) + 'px">' + s + '<figcaption>' + a + '</figcaption></figure>';
+    }).join('') + '</div></section>';
+  } else if (only) { document.body.classList.add('solo'); only.split(',').forEach(function (s) { document.getElementById(s).classList.add('on'); }); }
+  if (q.has('travel')) { var t = document.getElementById('travel'); t.value = q.get('travel'); t.dispatchEvent(new Event('input')); }
+})();
+</script>
+</body>
+</html>

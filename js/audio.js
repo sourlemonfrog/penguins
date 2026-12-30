@@ -154,6 +154,38 @@
     },
     slide: function () {
       whoosh(0, 0.5, 500, 1500, 0.3);
+    },
+
+    // ---- the orchard
+    // wooden wheels on a path: a soft rumble with a few hollow knocks
+    roll: function () {
+      whoosh(0, 0.52, 240, 420, 0.26);
+      [0.03, 0.15, 0.26, 0.38].forEach(function (at, i) {
+        note(i % 2 ? 150 : 176, at, { type: 'triangle', vol: 0.13, dur: 0.09, to: 96 });
+      });
+    },
+    rustle: function () {
+      whoosh(0, 0.1, 3200, 5200, 0.1);
+      whoosh(0.09, 0.13, 4600, 2800, 0.12);
+      whoosh(0.21, 0.1, 3000, 4800, 0.07);
+    },
+    munch: function () {
+      whoosh(0, 0.06, 1500, 800, 0.2);
+      whoosh(0.12, 0.07, 1300, 700, 0.17);
+    },
+    // a small, friendly mew: up a little, then down
+    mew: function () {
+      note(700, 0, { type: 'triangle', vol: 0.1, dur: 0.13, to: 980, attack: 0.03, glide: 1, wet: true });
+      note(980, 0.11, { type: 'triangle', vol: 0.11, dur: 0.24, to: 620, attack: 0.02, glide: 1, wet: true });
+    },
+    // a soft paw over paper
+    wipe: function () {
+      [0.16, 0.32, 0.46].forEach(function (at, i) { whoosh(at, 0.16, i % 2 ? 900 : 620, i % 2 ? 620 : 900, 0.17); });
+    },
+    // a pencil's short scratch
+    write: function () {
+      whoosh(0, 0.07, 3000, 2300, 0.08);
+      note(784, 0.03, { type: 'sine', vol: 0.1, dur: 0.14 });
     }
   };
 

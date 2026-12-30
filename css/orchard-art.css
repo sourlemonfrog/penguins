@@ -1,0 +1,78 @@
+/* Idle life for the drawings in js/orchard-art.js and the summer hero, prefix oa-. Loaded after art.css, which
+   supplies blinking, hopping, tilting, lamps and glints (ba-). Only transform and opacity are animated.
+   .ba-calm on a container keeps only the blinking, .ba-still freezes everything inside it.
+   .oa-roll on the element that holds the cart (or any parent) turns the wheels: add it while the cart travels. */
+
+/* cats */
+.oa-tail { animation: oa-tail 5.4s ease-in-out infinite; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-tail {
+  0%, 46%, 100% { transform: rotate(0); }
+  58% { transform: rotate(7deg); }
+  72% { transform: rotate(-5deg); }
+  86% { transform: rotate(4deg); }
+}
+.oa-mood-happy .oa-tail { animation-duration: 1.5s; }
+
+.oa-tip { animation: oa-tip 6.4s ease-in-out infinite; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-tip {
+  0%, 70%, 100% { transform: rotate(0); }
+  78%, 90% { transform: rotate(-5deg); }
+  84% { transform: rotate(1deg); }
+}
+
+.oa-ear { animation: oa-ear 7.3s ease-in-out infinite; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-ear {
+  0%, 84%, 90%, 96%, 100% { transform: rotate(0); }
+  87%, 93% { transform: rotate(-9deg); }
+}
+
+/* trees */
+.oa-crown { animation: oa-crown 7s ease-in-out infinite alternate; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-crown { from { transform: rotate(-0.7deg); } to { transform: rotate(0.8deg); } }
+
+.oa-look { animation: oa-look 6.8s ease-in-out infinite; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-look {
+  0%, 34%, 100% { transform: translateX(0); }
+  42%, 58% { transform: translateX(-3.5px); }
+  68%, 88% { transform: translateX(3.5px); }
+}
+
+.oa-rustle { animation: oa-rustle 5.2s ease-in-out infinite; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-rustle {
+  0%, 74%, 100% { transform: rotate(0); }
+  79%, 89% { transform: rotate(7deg); }
+  84%, 94% { transform: rotate(-5deg); }
+}
+
+.oa-dangle { animation: oa-dangle 3.2s ease-in-out infinite alternate; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-dangle { from { transform: rotate(-6deg); } to { transform: rotate(9deg); } }
+
+.oa-peer { animation: oa-peer 6s ease-in-out infinite; animation-delay: var(--ba-d, 0s); }
+@keyframes oa-peer {
+  0%, 40%, 100% { transform: translateY(0) rotate(0); }
+  50%, 62% { transform: translateY(2px) rotate(-3deg); }
+  74%, 88% { transform: translateY(-1px) rotate(3deg); }
+}
+
+.oa-bounce { animation: oa-bounce 0.72s cubic-bezier(0.3, 0, 0.5, 1) infinite; }
+@keyframes oa-bounce { 0%, 100% { transform: translateY(1.5px); } 45% { transform: translateY(-4px); } }
+
+/* the cart and the orchard */
+.oa-wheel { animation: oa-wheel 0.8s linear infinite paused; }
+.oa-roll .oa-wheel { animation-play-state: running; }
+@keyframes oa-wheel { from { transform: rotate(0); } to { transform: rotate(-360deg); } }
+
+.oa-swing { animation: oa-swing 2.6s ease-in-out infinite alternate; }
+@keyframes oa-swing { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+
+.oa-water { animation: oa-water 0.9s ease-in-out infinite alternate; }
+@keyframes oa-water { from { transform: translateY(0); opacity: 1; } to { transform: translateY(1.5px); opacity: 0.72; } }
+
+/* Crowds and frozen moments. With a crowd only the eyes still blink. */
+.ba-calm .oa-tail, .ba-calm .oa-tip, .ba-calm .oa-ear, .ba-calm .oa-crown, .ba-calm .oa-look,
+.ba-calm .oa-rustle, .ba-calm .oa-dangle, .ba-calm .oa-peer, .ba-calm .oa-swing, .ba-calm .oa-water { animation: none; }
+.ba-still .ba-svg * { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ba-svg, .ba-svg * { animation: none !important; }
+}
